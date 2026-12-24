@@ -335,9 +335,10 @@ class Sim{
   // list: the jobs that take turns tonight, see GG.draw; todo: those that still have to start; met: what the player has seen.
   // A plain Sim has everything. script:false gives a long quiet start, for the tests.
   this.list=list||(night?GG.draw(this.rnd,night,ages,this.prep?['ash']:[]):GG.draw(this.rnd,99));this.todo=this.list.filter(k=>!GG.WEAR.includes(k));this.met={};this.look=0;
+  this.spare=night?Math.max(0,GG.budget(night)-this.list.reduce((a,k)=>a+GG.COST[k],0)):60;
   this.wear={};for(const k of GG.WEAR)this.wear[k]=this.listed(k)?1:.5;
   if(night){const when=()=>NIGHT*lerp(.14,.5,this.rnd());this.fuel=lerp(.5,.72,this.rnd());this.ash=this.listed('ash')?Math.max(0,.72-.0068*diff*when()):0;this.water=this.listed('demi')?Math.min(1,.36+.0056*when()):1}
-  this.done={};this.slips=0;this.petCat=-99;this.uid=1;this.next=script?(night>1?8:14):87;
+  this.done={};this.slips=0;this.petCat=-99;this.uid=1;this.next=script?12:87;this.night=night;this.free=0;this.quietAt=-99;this.mayShow={};this.shown={};
   this.op={x:-.2,y:0,z:1.16,dir:0,mode:'idle',v:0,carry:null,job:null,step:0,st:0,game:null,hold:null,slipCd:0,stool:0,q:null,ph:0};
   this.tasks=Object.values(GG.tasks);for(const k of this.tasks){this.done[k.name]=0;if(k.init)k.init(this)}
  }
@@ -350,7 +351,7 @@ class Sim{
  ready(){if(!this.prep)return;this.prep=false;this.ash=Math.min(this.ash,.08);this.emit('ready')}
  lose(){this.state='lost';this.leave();const o=this.op;o.y=0;o.mode='idle';let b=0;if(!this.ending)for(const k in GG.endings){const e=GG.endings[k],v=(e.score?e.score(this):0)*(this.seen[k]?1:1.3);if(v>b){b=v;this.ending=k}}
   const e=GG.endings[this.ending];if(e&&e.start)e.start(this);this.emit('lost',{ending:this.ending})}
- fix(k){this.done[k]=(this.done[k]||0)+1;this.health=clamp(this.health+.045);this.emit('fixed',{k})}
+ fix(k){delete this.mayShow[k];this.done[k]=(this.done[k]||0)+1;this.health=clamp(this.health+.045);this.emit('fixed',{k})}
  trigger(name,opt){const k=GG.tasks[name],ok=!!(k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
  listed(name){return this.list.includes(name)}
  needs(){const n=[],j=this.op.job&&this.op.job.id;for(const k of this.tasks)if(k.needs&&(!this.prep||k.name==='service'))k.needs(this,(id,p,urg)=>n.push({id,task:k.name,p,urg:clamp(urg),busy:j===id}));return n}
@@ -366,7 +367,7 @@ class Sim{
  }
  walk(x){if(this.state!=='play'||this.op.mode==='slip')return;this.leave();const X=clamp(x,XMIN,XMAX);this.op.job={id:'walk',steps:[{go:[X,walkZ(X)]}]};this.op.step=-1;if(this.op.mode!=='down')this.advance()}
  // Break off the job; whatever is carried is dropped and the operator comes down first.
- leave(){const o=this.op;if(o.carry)this.dropCarry();o.game=null;o.hold=null;o.job=null;o.stool=0;if(o.y>.05)o.mode='down'}
+ leave(){const o=this.op;if(o.carry)this.dropCarry();o.game=null;o.hold=null;o.job=null;o.stool=0;if(o.y>.05)o.mode='down';else o.y=0}
  dropCarry(){const o=this.op,c=o.carry;o.carry=null;for(const k of this.tasks)if(k.carry===c&&k.onDrop)k.onDrop(this,o);this.emit('drop',{k:c})}
  advance(){const o=this.op;if(!o.job)return;o.step++;o.st=0;o.game=null;const s=o.job.steps[o.step];if(!s){o.job=null;o.stool=0;o.mode='idle';return}
   if(s.game){const g=o.game={k:s.game,uid:s.uid,t:0,n:0,v:0,on:false},d=GG.games[s.game];if(d.start)d.start(this,g)}}
@@ -383,7 +384,7 @@ class Sim{
   if(this.prep){const k=GG.tasks.service;if(k.update)k.update(this,dt);this.operator(dt);return}
   const f=this.focus,w=f?dt*GG.FOCUS:dt,h=this.health;
   this.t+=w;for(const k of this.tasks)if(k.update)k.update(this,f===k?dt:w);this.machine(w);this.director();this.operator(dt);
-  if((this.look-=dt)<=0&&!f){this.look=.4;for(const n of this.needs())this.met[n.task]=1}
+  if((this.look-=dt)<=0&&!f){this.look=.4;const was=this.shown;this.shown={};for(const n of this.needs()){this.met[n.task]=1;this.shown[n.id]=1;if(!was[n.id]&&!this.mayShow[n.task]&&!was[n.task])this.book(n.task);this.shown[n.task]=1}for(const k in this.mayShow)if(was[k]&&!this.shown[k])delete this.mayShow[k]}
   if(f){this.health=Math.max(this.health,Math.min(h,.12));this.dry=Math.min(this.dry,GG.COLD.end/this.diff-5)}
   if(this.health<=0)this.lose();
   else if(this.t>=NIGHT){this.state='won';this.leave();this.op.mode='cheer';this.emit('won')}
@@ -401,20 +402,29 @@ class Sim{
   const was=this.dry,call=GG.COLD.call/this.diff,end=GG.COLD.end/this.diff;this.dry=this.fuel<=0?was+dt:!this.lit?was+dt*.4:Math.max(0,was-dt*4);if(was<call&&this.dry>=call)this.emit('coldcall');if(this.dry>=end&&!this.focus)this.doom(GG.endings.fired?'fired':undefined);
   // how much goes wrong now, and through what
   const tr=[['cold',this.flame<.45?(this.warm?.9:.15):0]];                  // the first minutes of a cold start are not a disaster
-  for(const k of this.tasks)if(k.trouble)tr.push([k.name,k.trouble(this)||0]);const T=this.trouble=tr.reduce((a,b)=>a+b[1],0),loss=T<.3?0:.0108*T*this.diff*dt,B=this.blame;
+  for(const k of this.tasks)if(k.trouble)tr.push([k.name,k.trouble(this)||0]);const T=this.trouble=tr.reduce((a,b)=>a+b[1],0),loss=T<.25?0:.019*T*this.diff*dt,B=this.blame;
   for(const k in B)B[k]*=Math.exp(-dt/50);if(loss)for(const [k,v] of tr)if(v)B[k]=(B[k]||0)+loss*v/T;
   if(this.health>0)this.health=clamp(this.health+(loss?-loss:.009*dt));
  }
- // Trouble comes one by one. First what is on tonight's list and has not come yet, as soon as it is possible; after that
- // chance picks again from the same list.
+ // New trouble comes at the pace of a real player. Every pin that appears books the seconds an ordinary player needs for it
+ // (GG.COST, measured with tools/cost.mjs); nothing new starts before that time and some rest are over. Whoever is faster gets
+ // the next one sooner. The first three nights also wait for whoever is slower. From the fourth on the clock goes on, and each
+ // night counts on a little more speed than the one before.
+ book(name){const n=this.night||2;this.free=Math.max(this.free,this.t)+(GG.COST[name]||5)*(n<4?1:Math.max(.28,1.27-.1*n));this.quietAt=this.t}
+ room(){
+  const t=this.t,n=this.night||2,open=this.needs().filter(a=>a.task!=='mop'||a.urg>.5).length,rest=Math.max(1,10.5-1.25*n);
+  if(!open&&!this.op.job)this.free=Math.min(this.free,t);
+  if(n<4&&open)return t-this.quietAt>35;return open<Math.max(1,n-1)&&t>=this.free+rest}
+ // Something that runs out (pellets, water, oil, ash) waits for its turn too, just before its pin would show.
+ turn(name){if(!this.night||this.mayShow[name])return true;if(this.t<6||!this.room())return false;this.mayShow[name]=1;this.book(name);return true}
  director(){
-  const t=this.t;if(t<this.next||t>NIGHT-9)return;
-  if(this.needs().filter(n=>n.urg>=.2).length>=2+(this.diff-1)*4){this.next=t+2.5;return}
-  this.next=t+lerp(14,9.5,clamp((t-40)/72))/Math.pow(this.diff,1.4);
+  const t=this.t;if(t<this.next||t>NIGHT-9)return;this.next=t+.5;if(!this.room())return;
   const w=n=>{const k=GG.tasks[n];return k&&k.trigger&&k.weight?Math.max(0,k.weight(this)):0};
-  for(const n of this.todo)if(w(n)>0&&this.trigger(n))return;
-  const c=[...this.list,'valve'].map(n=>[n,w(n)]);let r=this.rnd()*c.reduce((a,b)=>a+b[1],0);
-  for(const [n,v] of c){r-=v;if(r<=0&&v>0){this.trigger(n);return}}
+  for(const n of this.todo)if(w(n)>0&&this.trigger(n)){this.book(n);return}
+  // everything on the list has come: something again, as long as there is work left in tonight's budget
+  if(this.todo.length||this.night&&this.night<4||this.spare<5)return;
+  const c=[...this.list,'valve'].map(n=>[n,(GG.COST[n]||5)<=this.spare?w(n):0]);let r=this.rnd()*c.reduce((a,b)=>a+b[1],0);
+  for(const [n,v] of c){r-=v;if(r<=0&&v>0){if(this.trigger(n)){this.spare-=GG.COST[n]||5;this.book(n)}return}}
  }
  operator(dt){
   const o=this.op;o.st+=dt;o.slipCd=Math.max(0,o.slipCd-dt);o.v=0;
@@ -444,13 +454,15 @@ GG.diffOf=night=>1+.042*(night-1);
 // WEAR ones come by themselves when something runs out, so for those the list decides how full it is at the start.
 GG.ROTA=['ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
 GG.WEAR=['ash','demi','oil'];
-GG.LONG=['board','runaway','pump','swapvalve'];   // the long ones, never many in one night
-// Tonight's list. ages: nights since each job was last seen (nothing: never). Whatever was missed last night always comes
-// first, so nobody waits longer than two nights for a job; the rest is chance, and so is the order.
+// Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working. From tools/cost.mjs.
+GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:10,pump:17,swapvalve:20};
+// Work for the list of a night in seconds: a share of the night, minus what every night asks (lighting, valves, pellets).
+GG.budget=night=>NIGHT*(.5+.05*night+.03*Math.max(0,night-4))-GG.COST.start-GG.COST.valve-GG.COST.feed;
+// Tonight's list, filled until the budget is used up. ages: nights since each job was last seen (nothing: never). What has
+// been away the longest comes first, so nobody waits longer than three nights for a job; the rest is chance, and so is the order.
 GG.draw=(rnd,night=1,ages={},skip=[])=>{
- const all=GG.ROTA.filter(k=>!skip.includes(k)).map(k=>[k,(ages[k]??99)+rnd()*.99]).sort((a,b)=>b[1]-a[1]).map(a=>a[0]);let long=night<8?2:3,rest=night<4?3:4;if(night>=99)long=rest=9;
- const l=all.filter(k=>GG.LONG.includes(k)?long-->0:rest-->0);
- if(!l.includes('leak')&&!l.includes('fire'))l.push(rnd()<.5?'leak':'fire');return l};
+ const all=GG.ROTA.filter(k=>!skip.includes(k)).map(k=>[k,(ages[k]??99)+rnd()*.99]).sort((a,b)=>b[1]-a[1]).map(a=>a[0]);let left=night>=99?1e3:GG.budget(night);
+ return all.filter(k=>GG.COST[k]<=left&&(left-=GG.COST[k],true))};
 GG.COLD={call:9,end:24};
 GG.FOCUS=.25;                                    // speed of everything else during fine work
 // After every three nights the burner is cleaned out before the next one starts: before night 4, 7, 10 ...
@@ -606,7 +618,7 @@ GG.task('feed',{
  BAG,FLOW,TEAR,LO,HI,
  init(s){s.feed={over:null}},
  update(s,dt){
-  if(s.elec&&s.fuel>0)s.fuel=max(0,s.fuel-.01*s.diff*dt);
+  if(s.elec&&s.fuel>0){const f=max(0,s.fuel-.0068*s.diff*dt);s.fuel=s.fuel>=.36&&f<.36&&!s.turn('feed')?s.fuel:f}
   // an overflow keeps landing for a moment, also when the operator has already left
   const v=s.feed.over;if(v){v.wait-=dt;if(v.wait<0){const a=min(v.left,dt*.95);v.left-=a;v.d.size=min(1,v.d.size+a)}if(v.left<=0||!s.puddles.includes(v.d))s.feed.over=null}
  },
@@ -784,7 +796,7 @@ GG.task('ash',{
  icon:'<path d="M4 13h16l-1.500 7h-13z"/><path d="M6 13c0-2 1.500-3 3-3 .5-2 4.500-2 5 0 2 0 4 1 4 3"/><path d="M10 16.500h4"/>',
  init(s){s.drawer={k:'in',t:0};s.ashLoad=0;s.tickles=[]},
  update(s,dt){
-  s.ash=cl(s.ash+.0076*s.flame*s.diff*s.wear.ash*dt);
+  {const a=cl(s.ash+.0076*s.flame*s.diff*s.wear.ash*dt);if(!(s.ash<=.72&&a>.72&&!s.turn('ash')))s.ash=a}
   const d=s.drawer,o=s.op;d.t+=dt;if(d.k==='back'&&d.t>=d.wait+d.dur){s.drawer={k:'in',t:0};s.emit('clonk')}
   if(o.mode==='dump'&&o.st<.34&&o.st+dt>=.34)s.emit('ashtip')},
  trouble:s=>s.ash>.95?.8:0,
@@ -942,7 +954,7 @@ GG.task('mop',{
   const j=s.op.job;if(s.mopNext&&(!j||!j.id.startsWith('mop'))){const id=s.mopNext;s.mopNext=null;if(!j&&s.op.mode!=='slip')s.tap(id)}
  },
  trouble:s=>s.puddles.reduce((a,d)=>a+(d.size>.15?.05+.1*d.size:0),0),
- needs(s,put){for(const d of s.puddles)if(d.size>.3||(s.op.job&&s.op.job.id==='mop:'+d.uid))put('mop:'+d.uid,[d.x,.95,d.z],d.warn>0?.8:.15)},
+ needs(s,put){for(const d of s.puddles)if(d.size>.42||(s.op.job&&s.op.job.id==='mop:'+d.uid))put('mop:'+d.uid,[d.x,.95,d.z],d.warn>0?.8:.15)},
  plan(s,uid){const o=s.op,d=s.puddles.find(a=>a.uid===uid);if(!d)return null;if(o.job&&!o.job.id.startsWith('mop')&&o.job.id!=='walk')s.mopNext=d.warn>0&&!o.carry?o.job.id:null;const w=GG.messR(d.r)+.55,ok=k=>d.x+k*w<=GG.XMAX&&d.x+k*w>=GG.XMIN;let k=s.op.x<d.x?-1:1;if(!ok(k))k=-k;return [{go:[d.x+k*w,d.z],face:k<0?Math.PI/2:-Math.PI/2,near:uid},{game:'mop',uid}]},
  stride(s,o,dt,st){
   const step=o.job.steps[o.step];if(!step||!step.go)return;if(step.sp0===undefined)step.sp0=step.speed||0;let care=false;
@@ -1112,7 +1124,7 @@ GG.task('demi',{
  init(s){s.demi={cans:3,back:0,loose:null,left:0,open:false,air:0,said:0}},
  update(s,dt){
   const d=s.demi,o=s.op,mine=o.job&&o.job.id==='demi',wet=s.leaks.reduce((a,l)=>a+(l.kind==='water'?l.size:0),0);
-  s.water=max(0,s.water-dt*(.5+.5*s.diff)*(.0062*s.flame*s.wear.demi+.004*s.steamLoss+.003*wet));if(!mine)d.open=false;
+  const lv=max(0,s.water-dt*(.5+.5*s.diff)*(.0062*s.flame*s.wear.demi+.004*s.steamLoss+.003*wet));if(!(s.water>=LOW&&lv<LOW&&!s.turn('demi')))s.water=lv;if(!mine)d.open=false;
   if(d.cans<3&&(d.back-=dt)<=0){d.cans++;d.back=45;s.emit('demirow')}
   // empty: the pump sucks air, the boiler gets nothing and the needle climbs, slower while somebody is filling
   const dry=s.water<=0&&s.elec&&!(s.pumpJob&&s.pumpJob.on);d.air=clamp(d.air+(dry?dt*1.5:-dt*2));if(!dry)return;
@@ -1870,7 +1882,7 @@ GG.task('runaway',{urgent:true,
  T0,GOAL,HALF,
  init(s){s.ra={on:0,cut:0,T:0,c:0,turn:0,slam:0,ph:0,band:null,shock:0,n:0,last:-99,puff:0,roar:0};s.boost=0},
  alarm:s=>s.ra.on>0&&!(s.ra.cut&&s.ra.T<.5),
- weight(s){const r=s.ra;if(r.on||s.t<26||s.t>GG.NIGHT-34||!s.elec||s.fuel<.3||s.flame<.7||s.fires.length||s.genHot>0)return 0;return r.n===0?.24:r.n===1&&s.t-r.last>45?.07:0},
+ weight(s){const r=s.ra;if(r.on||s.t<26||s.t>GG.NIGHT-24||!s.elec||s.fuel<.3||s.flame<.7||s.fires.length||s.genHot>0)return 0;return r.n===0?.24:r.n===1&&s.t-r.last>45?.07:0},
  trigger(s){const r=s.ra;if(r.on||r.n>=2||s.fuel<.15||s.flame<.5)return false;Object.assign(r,{on:1,cut:0,T:T0,c:0,slam:0,ph:s.rnd()*6.28,band:null,shock:0,puff:1.4,roar:0,n:r.n+1,last:s.t});s.emit('runaway')},
  trouble:s=>!s.ra.on?0:s.ra.cut?.3:.32+.95*how(s.ra),
 
@@ -2035,7 +2047,7 @@ GG.task('oil',{
   const d=s.oil,me=mine(s),run=turns(s),k=.5+.5*s.diff,use=s.wear.oil;if(!me)d.hand=false;
   if(run){
    // The first time it goes as fast as it takes to be low at that moment, whenever the turbine was started.
-   const first=d.at&&d.lvl>=LOW,v=first?min(6*RATE,max(RATE*.5,(d.lvl-LOW)/max(.1,d.at-s.t))):RATE*k*use,l=max(0,d.lvl-v*dt);d.lvl=first&&s.t<d.at?max(LOW,l):l;if(d.lvl<LOW)d.at=0}
+   const first=d.at&&d.lvl>=LOW,v=first?min(6*RATE,max(RATE*.5,(d.lvl-LOW)/max(.1,d.at-s.t))):RATE*k*use,l=max(0,d.lvl-v*dt);d.lvl=first&&s.t<d.at||d.lvl>=LOW&&l<LOW&&!s.turn('oil')?max(LOW,l):l;if(d.lvl<LOW)d.at=0}
   const dry=run&&d.lvl<=.015;
   // somebody at work on it gets a little more time
   d.heat=clamp(d.heat+dt*(dry?k/HOT*(me?.5:1):d.lvl>.015?-.16:-.06));if(s.focus)d.heat=min(d.heat,.89);
