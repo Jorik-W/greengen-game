@@ -314,6 +314,11 @@ const walkZ=x=>x<-1.35?1.52:x>-.7?1.16:lerp(1.52,1.16,(x+1.35)/.65);
    camera(sim,t)            [x,y,zoom] or null; light(L,sim,t,dt) may change the light weights
    point(sim)               [x,y,z] the card must not cover (default: the operator); stay:true keeps this camera under the card
    sounds                   as in a task; own events through sim.emit(type,{shake:n}) */
+// How people really move: round either way, straight, small or large. effort: all of it counts, as radians of a turn; main: the
+// direction that is clearly meant. Jobs that only have to get done use these, so no way of moving gives nothing.
+GG.effort=d=>Math.max(Math.abs(d.da),4*Math.hypot(d.dx,d.dy));GG.main=d=>Math.abs(d.dx)>=Math.abs(d.dy)?d.dx:d.dy;
+// Lifting (way -1) or lowering (1): the right way counts fully, any other way more than half.
+GG.lift=(d,way)=>{const n=Math.hypot(d.dx,d.dy);return d.dy*way>.5*n?n:.6*n};
 GG.endings={};GG.ending=(name,d)=>{d.name=name;GG.endings[name]=d};
 GG.tasks={};GG.games={};
 GG.task=(name,d)=>{d.name=name;GG.tasks[name]=d;for(const k in d.games||{}){d.games[k].task=name;GG.games[k]=d.games[k]}};
@@ -372,11 +377,12 @@ class Sim{
  advance(){const o=this.op;if(!o.job)return;o.step++;o.st=0;o.game=null;const s=o.job.steps[o.step];if(!s){o.job=null;o.stool=0;o.mode='idle';return}
   if(s.game){const g=o.game={k:s.game,uid:s.uid,t:0,n:0,v:0,on:false},d=GG.games[s.game];if(d.start)d.start(this,g)}}
  // The one button of the game.
- press(){const o=this.op,g=o.hold||o.game;if(!g)return false;g.on=true;const d=GG.games[g.k];if(d.press)d.press(this,g);return true}
- release(){const o=this.op,g=o.hold||o.game;if(!g||!g.on)return;g.on=false;const d=GG.games[g.k];if(d.release)d.release(this,g)}
+ press(){this.finger=true;const o=this.op,g=o.hold||o.game;if(!g)return false;g.on=true;const d=GG.games[g.k];if(d.press)d.press(this,g);return true}
+ release(){this.finger=false;const o=this.op,g=o.hold||o.game;if(!g||!g.on)return;g.on=false;const d=GG.games[g.k];if(d.release)d.release(this,g)}
 
  // The finger moves while it is down.
- drag(d){const o=this.op,g=o.hold||o.game;if(!g||!g.on)return;const k=GG.games[g.k];if(k.drag)k.drag(this,g,d)}
+ // A finger that is still down from the step before counts for the next one too.
+ drag(d){const o=this.op,g=o.hold||o.game;if(!g)return;const k=GG.games[g.k];if(!k.drag)return;if(!g.on){if(k.again?!k.again(this):k.hold===true)return;this.press();if(!g.on)return}k.drag(this,g,d)}
 
  // ---- one step of the night
  update(dt){
@@ -407,7 +413,7 @@ class Sim{
   if(this.health>0)this.health=clamp(this.health+(loss?-loss:.006*dt));
  }
  // New trouble comes at the pace of a real player. Every pin that appears books the seconds an ordinary player needs for it
- // (GG.COST, measured with tools/cost.mjs); nothing new starts before that time and some rest are over. Whoever is faster gets
+ // (GG.COST); nothing new starts before that time and some rest are over. Whoever is faster gets
  // the next one sooner. The first night also waits for whoever is slower. After that the clock goes on, and each night
  // counts on a little more speed than the one before.
  book(name){const n=this.night||2;this.free=Math.max(this.free,this.t)+(GG.COST[name]||5)*(n<2?1:Math.max(.3,.9-.075*n));this.quietAt=this.t}
@@ -436,7 +442,7 @@ class Sim{
   if(s.go)return this.move(s,dt);
   if(s.climb!==undefined){const d=s.climb-o.y,u=(s.speed||2.5)*dt;o.mode='climb';o.ph+=dt*8.5;if(Math.abs(d)<=u){o.y=s.climb;this.advance()}else o.y+=Math.sign(d)*u;return}
   if(s.act){o.mode=s.act;if(o.st>=s.t){this.emit('act',{k:s.act});if(s.then)s.then(this);this.advance()}return}
-  if(s.game){const g=o.game,d=GG.games[g.k];g.t+=dt;if(g.cd>0)g.cd-=dt;o.mode=g.k;if(d.update)d.update(this,g,dt)}
+  if(s.game){const g=o.game,d=GG.games[g.k];g.t+=dt;if(g.cd>0)g.cd-=dt;o.mode=g.k;if(this.finger&&!g.on&&d.drag&&(d.again?d.again(this):d.hold==='early')){g.on=true;if(d.press)d.press(this,g)}if(d.update)d.update(this,g,dt)}
  }
  move(s,dt){
   const o=this.op;if(o.hold){o.hold.t+=dt;o.mode='carry';const d=GG.games[o.hold.k];if(d.update)d.update(this,o.hold,dt);return}
@@ -454,7 +460,7 @@ GG.diffOf=night=>1+.042*(night-1);
 // WEAR ones come by themselves when something runs out, so for those the list decides how full it is at the start.
 GG.ROTA=['ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
 GG.WEAR=['ash','demi','oil'];
-// Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working. From tools/cost.mjs.
+// Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working.
 GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:12,pump:17,swapvalve:20};
 // Work for the list of a night in seconds: a share of the night, minus what every night asks (lighting, valves, pellets).
 GG.budget=night=>NIGHT*(.56+.07*night)-GG.COST.start-GG.COST.valve-GG.COST.feed;
@@ -645,7 +651,7 @@ GG.task('feed',{
    g.idle=!g.on&&g.v>.12&&s.fuel>=LO?g.idle+dt:0;if(g.idle>.2){s.fix('feed');this.end(s)}
   },
   end(s){s.op.carry=null;s.emit('bagout');s.advance()},
-  prompt:(s,g)=>({kind:'level',value:s.fuel,lo:LO,hi:HI,word:g.on&&s.fuel>=LO?'Let go':'Hold',at:[-2.55,5.5,0]}),
+  prompt:(s,g)=>({kind:'level',value:s.fuel,lo:LO,hi:HI,word:s.fuel>=LO?g.on?'Let go':'':'Hold',at:[-2.55,5.5,0]}),
  }},
  poses:{
   lift(P,o){
@@ -821,19 +827,20 @@ GG.task('ash',{
   start(s,g){g.y=0;g.free=0;g.sp=0;g.idle=0},
   press(s,g){g.idle=0},
   // Only the way down loosens it, and a quick tug does more than a slow one. At arm's length you have to let go or move back up.
-  drag(s,g,d){if(g.loose)return;const k=d.dy/HAUL,y=cl(g.y+(k<0?1.6:1)*k),up=y-g.y;g.y=y;if(up<=0)return;g.in=(g.in||0)+up},
+  drag(s,g,d){if(g.loose)return;g.hand=0;const k=GG.main(d)/HAUL,y=cl(g.y+(k<0?1.6:1)*k),up=y-g.y;g.y=y;if(up<=0){g.in=(g.in||0)+.35*Math.abs(k);return}g.in=(g.in||0)+up},
   update(s,g,dt){const o=s.op;if(g.loose){if(g.t-g.loose>=SHOOT){GG.tasks.ash.take(s);s.advance()}return}
    const v=(g.in||0)/Math.max(dt,.001);g.sp+=(v-g.sp)*(1-Math.exp(-20*dt));if(g.in)g.free+=g.in*mix(.16,.42,cl((g.sp-1.5)/4.5));g.in=0;
-   if(g.y>.55)g.free+=.2*dt;                                        // leaning on it helps too, slowly
+   g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.3)g.y=cl(g.y+.9*dt);
+   if(g.y>.55)g.free+=.3*dt;                                        // leaning on it helps too, slowly
    if(g.y<.3)g.tug=0;else if(!g.tug&&g.y>.6){g.tug=1;s.emit('ashtug',{v:cl(g.sp/6)})}
    // nobody pulls: after a while the operator tries alone, weakly, which also shows how it is done
    if(!g.on){g.idle+=dt;const p=(g.idle-2.5)%1.15,w=g.idle>2.5&&p<.42?.85*Math.sin(p/.42*Math.PI/2):0,y=g.y+(w-g.y)*(1-Math.exp(-13*dt));if(y>g.y)g.free+=(y-g.y)*.2;g.y=y}
-   if(g.free>=1&&g.y>.45){g.z0=slack(g);g.loose=g.t;s.emit('ashloose')}},
+   if(g.free>=1){g.z0=slack(g);g.loose=g.t;s.emit('ashloose')}},
   prompt:(s,g)=>g.loose?null:{kind:'swipe',axis:'y',dir:1,pos:-1+2*g.y,value:cl(g.free),word:g.free>.15?'Again':'Pull',hint:'Pull down, a few good tugs',at:[BX,.65,1.2]},
   finger(s,g){if(g.loose)return null;if(g.y>.97)g.back=1;else if(g.y<.12)g.back=0;return g.back?{down:false}:{swipe:[0,.75]}},
  },sneeze:{
   // g.ok: held it, a short sigh of relief. g.bad: too early or too late, one last breath and then it comes.
-  press(s,g){if(g.ok||g.bad||g.t<.14)return;if(g.t>=GG.tasks.ash.LO(s)){g.ok=g.t;s.emit('sniff')}else this.lose(s,g)},
+  press(s,g){if(g.ok||g.bad||g.t<.14)return;if(g.t>=GG.tasks.ash.LO(s)){g.ok=g.t;s.emit('sniff')}},                      // too early does nothing, only too late does
   lose(s,g){g.bad=g.t;s.emit('inhale')},
   update(s,g){s.op.mode='haul';if(g.ok){if(g.t-g.ok>.34)s.op.hold=null}else if(g.bad){if(g.t-g.bad>.3)this.achoo(s)}else if(g.t>=GG.tasks.ash.HI(s))this.lose(s,g)},
   achoo(s){s.emit('achoo',{load:s.ashLoad});s.hurt(.03,'ash');s.leave();s.op.mode='sneeze';s.op.modeT=.85},
@@ -978,8 +985,8 @@ GG.task('mop',{
   // Ash smears: during one stroke a spot does not get cleaner than lo.
   pass(g){g.age=0;const k=g.feel.keep||0;if(!k)return;const {lo}=g,{f}=g.d,n=lo.length;for(let i=0;i<n;i++)lo[i]=f[i]>.7?k:0},
   press(s,g){g.still=.2},
-  drag(s,g,d){if(!g.d)return;const M=GG.tasks.mop,m=g.d;let dx=d.dx,dy=d.dy;if(d.key&&dx&&dy)dy=0;                 // the space bar only knows to and fro
-   if(Math.abs(dx)+Math.abs(dy)>.0004)g.still=0;g.tx=GG.simClamp(g.tx+dx*M.STEP,m.x-g.bx,m.x+g.bx);g.tz=GG.simClamp(g.tz+dy*M.DEEP,m.z-g.bz,m.z+g.bz)},
+  drag(s,g,d){if(!g.d)return;const M=GG.tasks.mop,m=g.d;let dx=d.dx,dy=d.dy;if(g.help>0)dx=dy=0;if(d.key&&dx&&dy)dy=0;                 // the space bar only knows to and fro
+   if(Math.abs(dx)+Math.abs(dy)>.0004&&!(g.help>0))g.still=0;g.tx=GG.simClamp(g.tx+dx*M.STEP,m.x-g.bx,m.x+g.bx);g.tz=GG.simClamp(g.tz+dy*M.DEEP,m.z-g.bz,m.z+g.bz)},
   // Where a careful hand would go next: the nearest spot that is still dirty; pellets are pushed to the nearest side.
   seek(s,g){const d=g.d,f=d.f,{i:I,x:X,z:Z,n}=g.c,x=g.fx-d.x,z=g.fz-d.z,clamp=GG.simClamp;let b=0;
    if(g.feel.push){if(!g.pd||(x*g.pd>=g.bx-.06))g.pd=x>0?-1:1;g.gx=d.x+g.pd*g.bx;if(g.row===g.stroke)return;g.row=g.stroke;const c=[-1,0,1].map(k=>k*g.bz),w=[0,0,0];for(let j=0;j<n;j++)for(let k=0;k<3;k++){const q=Z[j]-c[k];if(q<.2&&q>-.2)w[k]+=f[I[j]]}g.gz=d.z+c[w.indexOf(Math.max(...w))];return}
@@ -991,6 +998,8 @@ GG.task('mop',{
   turn(s,g){const d=g.d,x=g.fx-d.x;g.stroke++;g.run=0;s.emit('swish',{x:g.fx,z:g.fz,kind:d.kind,v:g.sp});this.pass(g);if(!g.load)return;
    if(Math.abs(x)<g.bx*.6){const {R}=GG.tasks.mop.GRID,c=g.c,l=c.i.filter((_,j)=>Math.hypot(c.x[j]-x,c.z[j]-g.fz+d.z)<R);for(const i of l)d.f[i]+=g.load/l.length}g.load=0},
   update(s,g,dt){const o=s.op,d=g.d,M=GG.tasks.mop;if(!d||!s.puddles.includes(d)){s.advance();return}
+   // hardly any cleaner in a second: the operator goes to the dirty spots alone for a while
+   if(g.help>0){g.help-=dt;g.still=Math.max(g.still,.2)}else if((g.dull=(g.dull||0)+dt)>1){if(g.q-(g.qb||0)<.1)g.help=2.2;g.dull=0;g.qb=g.q}
    if(g.on){g.still+=dt;if((g.look-=dt)<=0){g.look=.1;this.seek(s,g)}
     // a finger that rests lets the operator go on slowly alone; a moving one is only helped a little towards what is left
     const slow=g.still>.15,vx=(slow?1.7:.3)*dt,vz=(slow?1.1:.7)*dt,l=(a,b,v)=>a+GG.simClamp(b-a,-v,v);g.tx=l(g.tx,g.gx,vx);g.tz=l(g.tz,g.gz,vz)}
@@ -1145,7 +1154,7 @@ GG.task('demi',{
   this.put(s,o.x+.42)},
  // the can leaves the hands: back on the floor with something in it, or tossed aside
  put(s,x){const d=s.demi;d.open=false;const keep=d.left>.15;if(keep)d.loose={x:clamp(x,-6,5.4),left:d.left};s.emit('demiout',{keep,left:d.left,x:d.loose?d.loose.x:0});d.left=0},
- games:{demipour:{hold:true,
+ games:{demipour:{hold:'early',
   // a: tilt asked by the finger, v: the real tilt, out: how much went in
   start(s,g){g.a=0;g.flow=0;g.out=0;g.gl=0;g.say=0},
   drag(s,g,d){const left=s.demi.left;if(d.key&&d.dx&&d.dy){const to=this.goal(s),u=d.dy*.9;g.a+=clamp(to-g.a,-u*2,u);return}g.a=clamp(g.a+d.dy/.36)},
@@ -1305,19 +1314,21 @@ GG.task('leak',{
  plan(s,uid){const l=s.leaks.find(a=>a.uid===uid);if(!l)return null;const face=Math.atan2(l.mid[0]-l.stand[0],l.mid[2]-l.stand[1]),up=[];
   if(l.high){up.push({act:'stool',t:.28});const k=Math.round(l.high/.85);for(let i=1;i<=k;i++)up.push({act:'hop',t:.13,then:q=>{q.op.stool=l.high*i/k}})}
   return [{go:l.stand,face},...up,{game:'tape',uid},{act:'pat',t:.38}]},
- games:{tape:{hold:true,
+ games:{tape:{hold:'early',
   leak:(s,g)=>s.leaks.find(a=>a.uid===g.uid),
   // v: part of this turn (steam) or how well the hand covers the hole (water); q: what the finger still has to give
   start(s,g){g.dir=0;g.q=0;g.raw=0;g.step=0;g.s=0;g.off=0;g.pull=0},
-  drag(s,g,d){const l=this.leak(s,g);if(!l)return;const steam=l.kind==='steam',m=steam?d.da:d.dx;if(!steam&&!g.step)return;
+  drag(s,g,d){const l=this.leak(s,g);if(!l)return;const steam=l.kind==='steam',m=(steam?GG.effort(d):Math.hypot(d.dx,d.dy))*(g.dir||Math.sign(steam?d.da:GG.main(d))||1);g.hand=0;if(!steam&&!g.step)return;
    if(!g.dir){g.raw+=m;if(Math.abs(g.raw)<(steam?.2:.01))return;g.dir=Math.sign(g.raw);g.q=0}
    g.q=GG.simClamp(g.q+m*g.dir,steam?-.6:-.05,steam?1.2:this.far)},
   far:.2,
   release(s,g){g.q=0;if(g.v<.02&&!g.step)g.dir=g.raw=0},
   update(s,g,dt){const l=this.leak(s,g),k=GG.tasks.leak;if(!l){s.advance();return}
+   // a finger that only rests goes on slowly by itself
+   g.hand=(g.hand||0)+dt;if(g.on&&(l.kind==='steam'||g.step)){g.dir=g.dir||1;g.q=Math.max(g.q,(l.kind==='steam'?4.5:.11)*dt)}
    if(l.kind==='steam'){
     // the roll cannot go faster than two turns a second; the jet always pushes a little
-    const m=Math.max(-13*dt,Math.min(13*dt,g.q));g.q-=m;g.v=Math.max(0,g.v+m/6.283-dt*(.05+.22*l.size)*(1-.24*l.n));
+    const m=Math.max(-13*dt,Math.min(13*dt,g.q));g.q-=m;g.v=Math.max(0,g.v+m/6.283-(g.on?0:dt*(.05+.1*l.size)*(1-.24*l.n)));
     const p=Math.floor((l.n+g.v)*3);if(p>g.pull)s.emit('tapepull',{p:l.p});g.pull=p;
     if(g.v<1)return;g.v-=1;g.n=++l.n;l.size=Math.max(.1,l.size-.16);s.emit('tape',{n:l.n,p:l.p,wet:false});if(l.n>=k.WRAPS)this.shut(s,l);return}
    if(!g.step){g.v=GG.simClamp(g.on?g.v+dt*1.6:g.v-dt*.9);l.hand=g.v;if(g.v>=1){g.step=1;g.s=g.q=g.raw=g.dir=0;s.emit('cover',{p:l.p})}return}
@@ -1455,14 +1466,15 @@ GG.task('valve',{
   // A short tap also moves the lever one place. Pressed twice without letting go (a key and a finger) counts as two taps.
   press(s,g){const twice=g.held;g.held=true;if(twice){if(!g.did)this.step(s,g);this.step(s,g)}else{g.did=false;g.path=g.time=0}},
   release(s,g){const tap=g.held&&!g.did&&g.path<.18&&g.time<.45;g.held=false;g.over=0;if(tap)this.step(s,g)},
-  drag(s,g,d){const v=s.valve,G=GG.tasks.valve;if(g.end||g.cd>0)return;let m=d.dx/G.STEP;
+  drag(s,g,d){const v=s.valve,G=GG.tasks.valve;if(g.end||g.cd>0)return;let m=Math.abs(GG.main(d))/G.STEP*(v.moving?g.d:this.way(this.stage(s)));g.hand=0;       // any way of moving takes it to the place it has to go
    // keys: holding space does it right by itself, an arrow moves one place each time
    if(d.key){if(g.did&&!d.dy)return;m=d.dy?(v.moving?0:.4*Math.abs(m)*this.way(this.stage(s))):.5*m}
    g.path+=Math.abs(m);
-   if(v.moving){g.over=Math.max(0,g.over+m*g.d);if(g.over>1)this.step(s,g);return}
+   if(v.moving){g.over=Math.max(0,g.over+m*g.d);if(g.over>4)this.step(s,g);return}
    const w=this.way(this.stage(s)),x0=G.lever(s);g.x=x0+w*Math.max(-.2,Math.min(1,(g.x+m-x0)*w));if((g.x-x0)*w>.5)this.step(s,g)},
   // stay until the second valve is seated, the end of the job is seen and heard
-  update(s,g,dt){const v=s.valve;if(!s.elec||s.valveAuto){s.leave();return}g.time+=dt;
+  update(s,g,dt){const v=s.valve;if(!s.elec||s.valveAuto){s.leave();return}g.time+=dt;g.hand=(g.hand||0)+dt;g.over=Math.max(0,g.over-1.5*dt);
+   if(g.on&&g.hand>.7&&!v.moving&&!g.end&&!(g.cd>0)){g.hand=0;this.step(s,g)}
    if(v.moving)g.wait=!v.want[1];else{if(g.end){s.advance();return}if(g.wait){g.wait=false;g.over=0}if(!g.on)g.x+=(GG.tasks.valve.lever(s)-g.x)*(1-Math.exp(-14*dt))}},
   finger(s,g){return g.end||g.cd>0?null:s.valve.moving?{down:true}:{swipe:[.5*this.way(this.stage(s)),0]}},
   prompt(s,g){return {kind:'svg',svg:GG.tasks.valve.draw(s,this.stage(s),g),word:g.end?'':s.valve.moving?'Wait':'Slide',hint:'Slide to the middle, wait, then slide on',at:[-3.6,3.75,.3]}},
@@ -1599,7 +1611,7 @@ GG.task('fire',{urgent:true,
  base(s,f){const b=GG.FIRES[f.i].base,k=.35+.65*f.size,t=s.t+f.uid*2.7;return [b[0]*k*Math.sin(t*1.25),b[1]+b[2]*k*Math.sin(t*.83+1),b[3],b[4]]},
  // Finger down sprays, dragging moves the nozzle. The recoil lifts it, so it has to be pulled down all the time.
  // Finger up: the nozzle sinks back to the fire by itself, so short squeezes work too, only slower.
- games:{spray:{hold:true,
+ games:{spray:{hold:'early',
   start(s,g){g.x=0;g.y=.3;g.sp=0;g.held=0;g.miss=0;g.tick=0;g.good=false;g.off=[0,0]},
   press(s,g){g.sp=Math.max(g.sp,GG.tasks.fire.BURST);g.held=0},
   drag(s,g,d){
@@ -1767,7 +1779,8 @@ GG.task('board',{focus:true,
   solder:{hold:true,
    start(s,g){g.pad=s.pads.findIndex(a=>!a);g.wait=.35},
    press(s,g){if(!(g.wait>0))s.emit('heat')},
-   update(s,g,dt){if(g.wait>0){g.wait-=dt;if(g.wait<=0&&g.on)s.emit('heat');return}if(g.next){s.advance();return}if(!g.on)return;s.bad[g.pad]=0;g.v=Math.min(1.1,g.v+dt*.72);if(g.v>=1.08){g.on=false;this.release(s,g)}},
+   update(s,g,dt){if(g.wait>0){g.wait-=dt;if(g.wait<=0&&g.on)s.emit('heat');return}if(g.next){s.advance();return}if(!g.on)return;s.bad[g.pad]=0;g.v=Math.min(1.1,g.v+dt*(g.v<GG.tasks.board.LO?.72:.3));       // slower once it is good, so there is time to let go
+    if(g.v>=1.08){g.on=false;this.release(s,g)}},
    release(s,g){if(g.v<=0)return;const d=GG.tasks.board,hot=g.v>d.HI,ok=g.v>=d.LO&&!hot;s.emit('joint',{ok,hot,pad:g.pad,v:g.v});s.bad[g.pad]=ok?0:hot?2:1;if(hot)s.hurt(.015,'board');g.v=0;g.wait=ok?.4:.3;if(!ok)return;s.pads[g.pad]=1;const n=s.pads.findIndex(a=>!a);if(n<0)g.next=1;else g.pad=n},
    prompt:(s,g)=>({kind:'word',word:g.next?'':g.v>=GG.tasks.board.LO&&g.v<=GG.tasks.board.HI?'Let go':'Hold',panel:true}),
   },
@@ -1922,10 +1935,13 @@ GG.task('runaway',{urgent:true,
   return uid!==2&&r.cut?null:[...stop,{go:[3.33,1.03],face:2.39},{game:'cool'}]},
  games:{cool:{hold:'early',
   start(s){const r=s.ra;r.band=r.cut?Math.max(r.band||0,r.T,.42):null},
-  update(s){const r=s.ra;if(!r.on){s.advance();return}if(r.cut&&r.band===null)r.band=Math.max(r.T,.42)},
+  update(s,g,dt){const r=s.ra;if(!r.on){s.advance();return}if(r.cut&&r.band===null)r.band=Math.max(r.T,.42);
+   // out of the green for a while: the operator starts to turn it the right way alone
+   g.bad=Math.abs(r.T-r.band)>HALF?(g.bad||0)+dt:Math.max(0,(g.bad||0)-2*dt);if(g.bad>1.8){const e=this.want(r)-r.c;GG.tasks.runaway.wheel(s,clamp(e,-.5*dt,.5*dt))}},
+  want:r=>clamp(.35+2.5*(r.T-r.band)),
   // For the keyboard: the space bar turns the way that is needed at the moment it goes down.
   press(s){const r=s.ra;this.dir=r.band!==null&&r.T<r.band?-1:1},
-  drag(s,g,d){const r=s.ra;if(r.slam>0)return;const v=d.da/TURN,c=r.c;GG.tasks.runaway.wheel(s,v);g.sq=(g.sq||0)+Math.abs(r.c-c)*TURN;if(g.sq>1.6){g.sq=0;s.emit('coolwheel',{c:r.c})}
+  drag(s,g,d){const r=s.ra;if(r.slam>0)return;const v=(Math.abs(d.da)>1.5*Math.hypot(d.dx,d.dy)?d.da:4*GG.main(d))/TURN,c=r.c;if(g.bad>1.8&&v*(this.want(r)-c)<0)return;GG.tasks.runaway.wheel(s,v);g.sq=(g.sq||0)+Math.abs(r.c-c)*TURN;if(g.sq>1.6){g.sq=0;s.emit('coolwheel',{c:r.c})}
    if(v&&(c>0&&r.c<=0||c<1&&r.c>=1))s.emit('coolstop')},
   // A thermometer inside the wheel. The knob on the rim is where the wheel stands.
   prompt(s){const r=s.ra,y=v=>95-70*clamp(v),in_=r.band!==null&&Math.abs(r.T-r.band)<=HALF,cold=r.band!==null&&r.T<r.band-HALF,col=cold?'#6fc3e8':in_?'#f0b45a':'#f0663c',a=r.c*TURN,p=(q,k)=>(60+k*Math.sin(q)).toFixed(1)+' '+(60-k*Math.cos(q)).toFixed(1);
@@ -2065,14 +2081,16 @@ GG.task('oil',{
   oilpump:{hold:'early',
    // y: the lever, 0 shut .. 1 open; arm: it has been open, so shutting it gives oil; p: how far this stroke is
    start(s,g){g.y=0;g.arm=false;g.p=0;g.sp=0;g.mv=0;g.hard=0},
-   drag(s,g,d){if(g.end)return;let v=d.dy||d.dx;
+   drag(s,g,d){if(g.end)return;g.hand=0;const need=g.arm?-1:1,u=GG.main(d)*need;let v=need*(u>0?u:-u*.5);       // the way that is needed counts fully, the other way half
     if(d.key&&d.dx&&d.dy){if(!g.kd||g.y<=.02)g.kd=1;else if(g.y>=.98)g.kd=-1;v=abs(d.dy)*.7*g.kd}         // the space bar pumps by itself
     const o=g.y,n=s.oil.n,heavy=v<0&&g.arm?1-.45*n/(PUMPS-1):1;g.y=clamp(o+v/REACH*heavy);g.mv+=abs(g.y-o);g.hard=v<0&&g.arm?n/(PUMPS-1):0;
     if(!g.arm&&g.y>.85){g.arm=true;s.emit('oillever',{v:n/(PUMPS-1)})}
     if(g.arm){g.p=max(g.p,1-g.y);if(g.y<.12)this.stroke(s,g)}},
    stroke(s,g){const d=s.oil;g.arm=false;g.p=0;d.lvl+=max(0,FULL-d.lvl)/(PUMPS-d.n);d.n++;s.emit('oilstroke',{v:(d.n-1)/(PUMPS-1),n:d.n});
     if(d.n>=PUMPS){d.n=0;g.end=.35;s.emit('oildone',{run:turns(s)})}},
-   update(s,g,dt){g.sp+=(g.mv/max(dt,.001)-g.sp)*(1-exp(-14*dt));g.mv=0;if(!g.on)g.hard=0;if(g.end&&(g.end-=dt)<=0){s.fix('oil');s.advance()}},
+   update(s,g,dt){if(!g.on&&!g.end&&g.arm&&g.y>0){g.y=max(0,g.y-9*dt);if(g.arm&&g.y<.12)this.stroke(s,g)}          // let go: the spring brings the lever back, and that counts
+    g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.3&&!g.end){const h=g.hand;this.drag(s,g,{dx:0,dy:(g.arm?-1:1)*.3*dt,da:0});g.hand=h}
+    g.sp+=(g.mv/max(dt,.001)-g.sp)*(1-exp(-14*dt));g.mv=0;if(!g.on)g.hard=0;if(g.end&&(g.end-=dt)<=0){s.fix('oil');s.advance()}},
    finger(s,g){if(g.end)return {down:true};if(!g.fd||g.y<=.02)g.fd=1;else if(g.y>=.98)g.fd=-1;return {swipe:[0,.62*g.fd]}},
    prompt(s,g){const v=g.end?1:(s.oil.n+(g.arm?g.p:0))/PUMPS;return {kind:'swipe',axis:'y',pos:g.y*2-1,value:v,word:v<.15?'Pump':'',hint:'Pump up and down',at:[2.35,4.15,.5]}},
   }},
@@ -2201,32 +2219,35 @@ const D={
   // The seal sticks a moment, then the top comes along with the finger. Let go too early and it lies down again.
   servicelift:{hold:'early',
    start(s,g){g.f=s.service.p>.025?.055:0},
-   drag(s,g,d){const q=s.service,v=-(space(d)?-abs(d.dy):d.dy);if(g.f<.055){g.f=max(0,g.f+v);q.p=.022*g.f/.055;if(g.f>=.055)s.emit('unseal');return}q.p=clamp(q.p+v*1.5,.0,.5);if(q.p>=.5)s.advance()},
-   update(s,g,dt){const q=s.service;if(!g.on&&q.p>0){q.p=max(0,q.p-dt*(.5+q.p));if(q.p===0)g.f=0}},
+   drag(s,g,d){const q=s.service,v=GG.lift(d,-1);g.hand=0;if(g.f<.055){g.f=max(0,g.f+v);q.p=.022*g.f/.055;if(g.f>=.055)s.emit('unseal');return}q.p=clamp(q.p+v*1.5,.0,.5);if(q.p>=.5)s.advance()},
+   update(s,g,dt){const q=s.service;g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.3){const h=g.hand;this.drag(s,g,{dx:0,dy:-.13*dt,da:0});g.hand=h;return}if(!g.on&&q.p>0){q.p=max(0,q.p-dt*.12);if(q.p===0)g.f=0}},
    prompt:(s,g)=>({kind:'swipe',axis:'y',dir:-1,pos:1-4*s.service.p,value:s.service.p*2,word:'Lift',hint:'Drag up to lift the top off',at:[-1.0,3.5,.9]}),
    finger:()=>({down:true,swipe:[0,-.7]})},
   serviceclose:{hold:'early',
-   drag(s,g,d){const q=s.service;q.p=clamp(q.p-(space(d)?abs(d.dy):d.dy)*1.5,0,.5);if(q.p<=.03){q.p=0;s.advance()}},
+   drag(s,g,d){const q=s.service;g.hand=0;q.p=clamp(q.p-GG.lift(d,1)*1.5,0,.5);if(q.p<=.03){q.p=0;s.advance()}},
+   update(s,g,dt){g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.3){const h=g.hand;this.drag(s,g,{dx:0,dy:.13*dt,da:0});g.hand=h}},
    prompt:(s,g)=>({kind:'swipe',axis:'y',dir:1,pos:1-4*s.service.p,value:1-s.service.p*2,word:'Lower',hint:'Drag down to put the top back',at:[-1.0,3.5,.9]}),
    finger:()=>({down:true,swipe:[0,.7]})},
   // Vacuuming. The nozzle goes where the finger goes and takes a layer off the ash under it; steep edges slide after it.
   servicevac:{hold:'early',
    start(s,g){const q=s.service;Object.assign(g,{x:2.3,y:-.9,tx:2.3,ty:-.9,sp:0,bite:0,left:D.left(q),look:0,gx:2.3,gy:-.9,end:0,stuck:null,stk:0,mv:0,idle:0,tick:0,wait:.3})},
    drag(s,g,d){if(g.end)return;let dx=d.dx*STEP,dy=-d.dy*STEP;if(space(d)){const n=hypot(g.gx-g.tx,g.gy-g.ty)||1,v=min(n,abs(d.dy)*STEP);dx=(g.gx-g.tx)/n*v;dy=(g.gy-g.ty)/n*v}
-    g.mv+=hypot(dx,dy);g.tx=clamp(g.tx+dx,-X+.3,X-.3);g.ty=clamp(g.ty+dy,FRONT+.22,Y-.22)},
+    g.mv+=hypot(dx,dy);if(hypot(dx,dy)>.004)g.hand=0;if(g.help>0)dx=dy=0;g.tx=clamp(g.tx+dx,-X+.3,X-.3);g.ty=clamp(g.ty+dy,FRONT+.22,Y-.22);},
    // The nearest place where much is left: for the space bar, the simulated players, and a little help at the end.
    seek(s,g){const q=s.service,a=q.ash;let b=0;const w=(x,y,v)=>{const k=v/(.10+(x-g.x)**2+1.5*(y-g.y)**2);if(k>b){b=k;g.gx=x;g.gy=y}};for(let j=0;j<H0;j+=2)for(let i=j%4?1:0;i<W0;i+=2){const v=a[j*W0+i];if(v>.03)w(D.cx(i),D.cy(j),v)}for(const c of q.stones)if(!c.got)w(c.x,c.y,.3);g.gx=clamp(g.gx,-X+.3,X-.3);g.gy=clamp(g.gy,FRONT+.22,Y-.22)},
    update(s,g,dt){const q=s.service,a=q.ash,ox=g.x,oy=g.y;if(g.wait>0)g.wait-=dt;
     if(g.end){g.end+=dt;const k=exp(-dt*9);for(let i=0;i<a.length;i++)a[i]*=k;if(g.end>.85){a.fill(0);q.clean=true;s.advance()}return}
     if((g.look-=dt)<=0){g.look=.08;this.seek(s,g)}
-    const last=clamp((.24-g.left)/.16);if(g.on&&last>0){const n=hypot(g.gx-g.tx,g.gy-g.ty)||1,v=min(n,1.6*last*dt);g.tx+=(g.gx-g.tx)/n*v;g.ty+=(g.gy-g.ty)/n*v}
+    // hardly less ash in a good second: the nozzle goes to the ash alone for a while
+    if(g.help>0)g.help-=dt;else if((g.dull=(g.dull||0)+dt)>1.2){if((g.lb??1)-g.left<.05)g.help=2.5;g.dull=0;g.lb=g.left}
+    g.hand=(g.hand||0)+dt;const last=max(clamp((.24-g.left)/.16),g.hand>.3||g.help>0?1.6:0);if(g.on){const n=hypot(g.gx-g.tx,g.gy-g.ty)||1,v=min(n,1.6*last*dt);g.tx+=(g.gx-g.tx)/n*v;g.ty+=(g.gy-g.ty)/n*v}
     const k=1-exp(-(g.stuck?16:32)*dt);g.x+=(g.tx-g.x)*k;g.y+=(g.ty-g.y)*k;const n=hypot(g.x-ox,g.y-oy);g.sp+=((dt>0?n/dt:0)-g.sp)*(1-exp(-14*dt));g.idle=g.on&&g.sp>.4?0:g.idle+dt;
     let took=0;if(g.on&&!(g.wait>0)){const rx=RX*(1+.25*last),ry=RY*(1+.25*last),c=max(1,Math.ceil(n/.2)),sk=SUCK*(g.stuck?.12:1)*(1+last)*dt/c;
      for(let e=1;e<=c;e++){const x=lerp(ox,g.x,e/c),y=lerp(oy,g.y,e/c),i0=max(0,floor(((x-rx)/X*.5+.5)*W0)),i1=min(W0-1,floor(((x+rx)/X*.5+.5)*W0)),j0=max(0,floor(((y-ry)/Y*.5+.5)*H0)),j1=min(H0-1,floor(((y+ry)/Y*.5+.5)*H0));
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const u=(D.cx(i)-x)/rx,v=(D.cy(j)-y)/ry,r=u*u*u*u+v*v*v*v;if(r>=1)continue;const b=j*W0+i,t=min(a[b],sk*min(1,(1-r)*2.5));a[b]-=t;took+=t}}
      // clinker: small ones rattle up the hose, the big one gets stuck for a moment
      for(const c of q.stones){if(c.got||g.stuck||abs(c.x-g.x)>rx*.8||abs(c.y-g.y)>ry*.9)continue;if(D.at(q,c.x,c.y)>c.r*2.2)continue;if(c.big){g.stuck=c;g.stk=0;s.emit('block')}else{c.got=1;s.emit('clinker',{v:c.r/.16})}}}
-    if(g.stuck){const c=g.stuck;c.x=g.x;c.y=g.y+.1;if((g.stk+=dt)>.6||!g.on){c.got=g.on?1:0;if(g.on)s.emit('gulp');g.stuck=null;if(!c.got)c.y=clamp(c.y,FRONT,Y-.3)}}
+    if(g.stuck){const c=g.stuck;c.x=g.x;c.y=g.y+.1;if((g.stk+=dt)>.6){c.got=1;s.emit('gulp');g.stuck=null}}
     this.slide(a,dt);const full=clamp(took/max(1e-6,SUCK*dt*W0*H0/(4*X*Y)*2.1)/FULL);g.bite+=((g.stuck?1.35:full)-g.bite)*(1-exp(-dt*(g.stuck?20:9)));
     if((g.tick-=dt)<=0){g.tick=.09;s.emit('vacload',{v:g.on?g.bite:0,x:g.x/X})}
     g.left=D.left(q);if(g.left<=DONE&&!g.stuck){g.end=.001;for(const c of q.stones)if(!c.got){c.got=1;s.emit('clinker',{v:c.r/.16})}}},
@@ -2433,37 +2454,35 @@ const S=GG.swap={
   if(g.off&&i===d.hard&&!d.loose){g.eff+=v;const e=min(.24,g.eff*.11),was=g.be||0;g.be=e;g.sq=(g.sq||0)+v;if(g.sq>.8){g.sq=0;s.emit('stuck',{v:min(1,g.eff/S.STUCK)})}if(g.eff>S.STUCK){d.loose=true;s.emit('letgo');d.b[i]=max(.01,d.b[i]-.3);g.kick=1;return .5}return max(0,e-was)}
   const o=d.b[i];d.b[i]=g.off?max(0,o-v/n):min(1,o+v/n);g.rt=(g.rt||0)+v;if(g.rt>.55){g.rt=0;s.emit('ratchet',{v:g.off?1-d.b[i]:d.b[i]})}
   if(g.off&&d.b[i]===0||!g.off&&o<1&&d.b[i]===1)s.emit('bolt',{off:g.off?1:0,i});return v},
- blocked(s,g,d,p){if(!(d.press>.12))return false;if(g.on&&!(g.cd>0)&&p){d.press=.7;g.cd=.9;g.on=false;s.emit('shower',{p});GG.spill(s,'water',p[0],1.12,.3)}return true},
+ blocked(s,g,d,p){if(!(d.press>.12))return false;if(g.on&&!(g.cd>0)&&p){d.press=max(d.press,.45);g.cd=.9;g.on=false;s.emit('shower',{p});GG.spill(s,'water',p[0],1.12,.3)}return true},
  // On the floor the operator steps aside to the bolt, so the work stays in sight.
  tick(s,g,d,dt,part){const p=s.op;if(part&&part.stand&&g.i!==undefined){const k=S.POS[g.i][0],x=part.p[0]+k*part.bx+part.stand[k<0?0:1],v=max(-3*dt,min(3*dt,x-p.x));p.x+=v;p.ph+=abs(v)*4.5;g.walk=dt>0?abs(v)/dt:0}g.kick=max(0,(g.kick||0)-dt*5);g.sp+=((g.mv||0)/max(dt,.001)-g.sp)*(1-Math.exp(-16*dt));g.mv=0;g.idle=g.sp>1?0:(g.idle||0)+dt},
 
- crank:(rec,at,o={})=>({hold:o.p?true:'early',dir:o.off?-1:1,
+ crank:(rec,at,o={})=>({again:s=>!(s[rec].press>.12),hold:o.p?true:'early',dir:o.off?-1:1,
   start:S.begin(rec,!!o.off,true),
   press(s,g){S.blocked(s,g,s[rec],o.p)},release(){},
-  drag(s,g,d){const q=s[rec];if(d.key&&g.over>0||S.blocked(s,g,q,null)||!g.done&&S.next(q,g,o)<0||g.cd>0)return;const w=o.off?-1:1,v=d.da*w;g.mv=(g.mv||0)+abs(d.da);
-   if(v<=0){if(!g.over){g.a+=d.da;S.slack(g,-v)}return}
-   if(g.lost>0){const k=min(g.lost,v);g.lost-=k;g.a+=k*w;return}                                       // first take up what was turned back
+  drag(s,g,d){const q=s[rec];if(d.key&&g.over>0||S.blocked(s,g,q,null)||!g.done&&S.next(q,g,o)<0||g.cd>0)return;g.hand=0;this.turn(s,g,GG.effort(d))},
+  // v: how much was moved, whichever way; the spanner itself always goes the right way
+  turn(s,g,v){const q=s[rec],w=o.off?-1:1;g.mv=(g.mv||0)+v;
    if(q.b[g.i]>=1&&!o.off||g.done){g.done=true;g.over=(g.over||0)+v;g.a+=v*.35*w;return}               // it is tight, the spanner hardly moves any more
    g.a+=S.bite(s,g,q,v,S.ROUND)*w;if(!o.off&&q.b[g.i]>=1){g.done=true;g.over=.001}},
-  update(s,g,dt){const d=s[rec];S.tick(s,g,d,dt,o.part);
+  update(s,g,dt){const d=s[rec];g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.25&&!(g.cd>0)&&!S.blocked(s,g,d,null)&&(g.done||S.next(d,g,o)>=0))this.turn(s,g,1.6*dt);S.tick(s,g,d,dt,o.part);
    if(g.done){                                                                                         // tight: stop turning and it is good, go on and the thread suffers
-    if(g.over>PI*1.1&&!d.strip){d.strip=1;d.b[g.i]=.72;g.done=false;g.over=0;g.kick=1;s.emit('clink',{off:0});return}
-    if(!g.on||g.idle>.07||g.over>PI*1.1||g.key){g.done=false;g.over=0;g.lost=0;if(S.next(d,g,o)<0)s.advance()}return}
+    if(!g.on||g.idle>.07||g.over>.8||g.key){g.done=false;g.over=0;g.lost=0;if(S.next(d,g,o)<0)s.advance()}return}
    if(S.next(d,g,o)<0)s.advance()},
   prompt(s,g){const d=s[rec];if(d.press>.12)return {svg:S.waitSvg(d.press),word:'Wait',hint:'Wait until the steam is gone',at};
-   const v=o.off?d.b.map(b=>1-b):d.b;return {kind:'turn',dir:o.off?-1:1,ang:g.a,value:v[g.i]||0,svg:S.crankSvg(v,g.i,g.a,o.off?-1:1,g.over>0),word:g.over>0?'Stop':d.b.every(b=>b===(o.off?1:0))?'Turn':'',hint:o.off?'Go round to the left, bolt by bolt':'Go round to the right until it clicks',at}},
+   const v=o.off?d.b.map(b=>1-b):d.b;return {kind:'turn',dir:o.off?-1:1,ang:g.a,value:v[g.i]||0,svg:S.crankSvg(v,g.i,g.a,o.off?-1:1,g.over>0),word:d.b.every(b=>b===(o.off?1:0))?'Turn':'',hint:'Go round and round, bolt by bolt',at}},
   finger(s,g){const d=s[rec];if(d.press>.12)return {down:false};if(g.over>0)return {down:true};return {turn:(o.off?-1:1)*7.5}},
  }),
- slack(g,v){g.lost=min(1.2,(g.lost||0)+v)},
 
- lever:(rec,at,o={})=>({hold:o.p?true:'early',
+ lever:(rec,at,o={})=>({again:s=>!(s[rec].press>.12),hold:o.p?true:'early',
   start:S.begin(rec,!!o.off),
   press(s,g){S.blocked(s,g,s[rec],o.p)},release(){},
-  drag(s,g,d){const q=s[rec];if(S.blocked(s,g,q,null)||S.next(q,g,o)<0||g.cd>0)return;const w=o.off?1:-1,dk=d.dx/S.REACH*S.ARC,k=max(-S.ARC/2,min(S.ARC/2,g.sw+dk)),stuck=o.off&&g.i===q.hard&&!q.loose,v=(stuck?dk:k-g.sw)*w;g.mv=(g.mv||0)+abs(k-g.sw);
+  drag(s,g,d){const q=s[rec];if(S.blocked(s,g,q,null)||S.next(q,g,o)<0||g.cd>0)return;g.hand=0;const w=o.off?1:-1,dk=GG.main(d)/S.REACH*S.ARC,stuck=o.off&&g.i===q.hard&&!q.loose;let k=max(-S.ARC/2,min(S.ARC/2,g.sw+dk));if(!stuck&&abs(k-g.sw)<abs(dk)*.5)k=-Math.sign(dk)*S.ARC/2+dk*.5;const v=dk*w;g.mv=(g.mv||0)+abs(dk);          // at the end it takes a new grip by itself
    // the handle hangs down: to the right loosens, to the left tightens
-   if(v<=0){g.sw=k;g.eff=max(0,g.eff+v*.35);g.be=0;g.rf=(g.rf||0)-v;if(g.rf>.26){g.rf=0;s.emit('ratchet',{v:.2,free:1})}return}
-   const m=S.bite(s,g,q,v,S.ARC*S.STROKES);g.sw+=m*w;if(stuck)g.sw=max(-S.ARC/2,min(S.ARC/2,g.sw))},
-  update(s,g,dt){const d=s[rec];S.tick(s,g,d,dt,o.part);const i=S.next(d,g,o);if(i<0)s.advance();else if(!g.on)g.eff=max(0,g.eff-dt)},
+   if(v<=0){g.sw=k;S.bite(s,g,q,-v*.5,S.ARC*S.STROKES*1.3);g.be=0;g.rf=(g.rf||0)-v;if(g.rf>.26){g.rf=0;s.emit('ratchet',{v:.2,free:1})}return}
+   S.bite(s,g,q,v,S.ARC*S.STROKES*1.3);g.sw=stuck?max(-S.ARC/2,min(S.ARC/2,g.sw+dk*.12)):k},
+  update(s,g,dt){const d=s[rec];g.hand=(g.hand||0)+dt;S.tick(s,g,d,dt,o.part);const i=S.next(d,g,o);if(i<0)s.advance();else if(g.on&&g.hand>.25&&!(g.cd>0)&&!S.blocked(s,g,d,null)){const v=.9*dt,w=o.off?1:-1;S.bite(s,g,d,v,S.ARC*S.STROKES);g.sw=Math.sin((g.auto=(g.auto||0)+dt*5))*S.ARC*.4*w}},
   prompt(s,g){const d=s[rec];if(d.press>.12)return {svg:S.waitSvg(d.press),word:'Wait',hint:'Wait until the steam is gone',at};
    const v=o.off?d.b.map(b=>1-b):d.b;return {kind:'swipe',axis:'x',pos:g.sw/S.ARC*2,value:v[g.i]||0,svg:S.leverSvg(v,g.i,g.sw/S.ARC*2,o.off?1:-1),word:d.b.every(b=>b===(o.off?1:0))?'Swing':'',hint:'Swing the spanner to and fro',at}},
   finger(s,g){const d=s[rec];if(d.press>.12)return {down:false};const e=S.ARC/2-.03;if(!g.fd)g.fd=1;if(g.sw>=e)g.fd=-1;else if(g.sw<=-e)g.fd=1;const q=o.off&&g.i===d.hard&&!d.loose;if(q)g.fd=1;return {swipe:[g.fd*.75,0]}},
@@ -2579,13 +2598,13 @@ GG.task('pump',{
   // The new pump turns in the hands; tap when the arrow points to the burner.
   pumpfit:{
    start(s,g){g.a=PI*(.75+.4*s.rnd())},
-   press(s,g){const d=s.pumpJob;if(g.cd>0||d.back>0)return;const e=off(g.a);
-    if(e<=.5){d.r=2;d.b=[0,0,0,0];s.op.carry=null;s.emit('seat');s.advance()}
-    else if(e>=PI/2+.15){d.back=1.15;g.a=PI;s.emit('backwards');GG.spill(s,'water',.1,1.12,.35)}
+   press(s,g){const d=s.pumpJob;if(g.cd>0||d.back>0)return;const e=off(g.a);          // every miss makes the next try easier
+    if(e<=.75+.45*(g.miss||0)){d.r=2;d.b=[0,0,0,0];s.op.carry=null;s.emit('seat');s.advance()}
+    else if(g.miss=(g.miss||0)+1,e>=PI/2+.15){d.back=.8;s.emit('backwards');GG.spill(s,'water',.1,1.12,.35)}
     else{g.cd=.35;s.emit('nofit')}},
    update(s,g,dt){if(!(s.pumpJob.back>0)&&!(g.cd>0))g.a+=2.35*dt},
-   prompt(s,g){const b=s.pumpJob.back>0,c=b?'#e5533d':off(g.a)<=.5?'#63d88c':'#fff',a=PI+g.a,x=60+27*cos(a),y=60+27*sin(a),p=(r,q)=>`${(60+r*cos(q)).toFixed(1)} ${(60+r*sin(q)).toFixed(1)}`;
-    return {svg:`<circle cx="60" cy="60" r="44" fill="rgba(12,16,20,.72)" stroke="none"/><path d="${X.arc(44,PI-.5,PI+.5)}" stroke="#63d88c" stroke-width="9" fill="none"/><path d="M${p(-24,a)}L${x.toFixed(1)} ${y.toFixed(1)}" stroke="${c}" stroke-width="8"/><path d="M${p(16,a+.75)}L${p(33,a)}L${p(16,a-.75)}" stroke="${c}" stroke-width="8" fill="none"/><path d="M4 66c0-6 5-8 5-15 4 4 8 8 8 14a6.500 6.500 0 0 1-13 1z" fill="#ff9a2e" stroke="none"/>`,word:b?'':'Tap',hint:'Tap when the arrow points left',at:[1.95,2.35,.3]}},
+   prompt(s,g){const b=s.pumpJob.back>0,c=b?'#e5533d':off(g.a)<=.75?'#63d88c':'#fff',a=PI+g.a,x=60+27*cos(a),y=60+27*sin(a),p=(r,q)=>`${(60+r*cos(q)).toFixed(1)} ${(60+r*sin(q)).toFixed(1)}`;
+    return {svg:`<circle cx="60" cy="60" r="44" fill="rgba(12,16,20,.72)" stroke="none"/><path d="${X.arc(44,PI-.75,PI+.75)}" stroke="#63d88c" stroke-width="9" fill="none"/><path d="M${p(-24,a)}L${x.toFixed(1)} ${y.toFixed(1)}" stroke="${c}" stroke-width="8"/><path d="M${p(16,a+.75)}L${p(33,a)}L${p(16,a-.75)}" stroke="${c}" stroke-width="8" fill="none"/><path d="M4 66c0-6 5-8 5-15 4 4 8 8 8 14a6.500 6.500 0 0 1-13 1z" fill="#ff9a2e" stroke="none"/>`,word:b?'':'Tap',hint:'Tap when the arrow points left',at:[1.95,2.35,.3]}},
    finger:(s,g)=>off(g.a)<.3&&!(s.pumpJob.back>0)?{tap:1}:null,
   },
  },
@@ -2637,12 +2656,13 @@ GG.task('swapvalve',{
  games:{
   swapvalvewheel:{hold:'early',
    start(s,g){g.v=1-s.valve.gen/STUCK;g.free=g.v>.03;g.w=g.free?g.v*SPIN:0;g.eff=0;g.sp=0;g.kick=0},
-   drag(s,g,d){const o=s.valveJob;if(o.shut)return;g.mv=(g.mv||0)+Math.abs(d.da);
-    if(!g.free){g.eff=max(0,g.eff+d.da);g.cr=(g.cr||0)+Math.abs(d.da);if(g.cr>1.1){g.cr=0;s.emit('creak',{v:min(1,g.eff/GRIP)})}g.w=.42*(1-Math.exp(-g.eff*.45));if(g.eff>=GRIP){g.free=true;g.kick=1;g.w0=g.w;s.emit('wheelfree')}return}
-    g.w=max(0,min(SPIN,g.w+d.da));g.v=g.w/SPIN;s.valve.gen=min(s.valve.gen,STUCK*(1-g.v));o.wr=(o.wr||0)+Math.abs(d.da);if(o.wr>1.3){o.wr=0;s.emit('wheel')}
+   drag(s,g,d){g.hand=0;this.turn(s,g,GG.effort(d))},
+   turn(s,g,v){const o=s.valveJob;if(o.shut)return;g.mv=(g.mv||0)+v;
+    if(!g.free){g.eff+=v;g.cr=(g.cr||0)+v;if(g.cr>1.1){g.cr=0;s.emit('creak',{v:min(1,g.eff/GRIP)})}g.w=.42*(1-Math.exp(-g.eff*.45));if(g.eff>=GRIP){g.free=true;g.kick=1;g.w0=g.w;s.emit('wheelfree')}return}
+    g.w=min(SPIN,g.w+v);g.v=g.w/SPIN;s.valve.gen=min(s.valve.gen,STUCK*(1-g.v));o.wr=(o.wr||0)+v;if(o.wr>1.3){o.wr=0;s.emit('wheel')}
     if(g.v>=1){s.valve.gen=0;o.shut=1;o.press=1;s.emit('shut');s.advance()}},
-   update(s,g,dt){X.tick(s,g,null,dt);if(!g.free&&!g.on){g.eff=max(0,g.eff-dt*1.5);g.w=.42*(1-Math.exp(-g.eff*.45))}},
-   prompt:(s,g)=>({kind:'turn',dir:1,ang:g.w,value:g.free?.35+.65*g.v:.35*min(1,g.eff/GRIP),word:g.free?'':'Turn',hint:'Turn right, it is stiff',at:AT}),
+   update(s,g,dt){g.hand=(g.hand||0)+dt;if(g.on&&g.hand>.25)this.turn(s,g,1.8*dt);X.tick(s,g,null,dt);if(!g.free&&!g.on){g.eff=max(0,g.eff-dt*.3);g.w=.42*(1-Math.exp(-g.eff*.45))}},
+   prompt:(s,g)=>({kind:'turn',dir:1,ang:g.w,value:g.free?.35+.65*g.v:.35*min(1,g.eff/GRIP),word:g.free?'':'Turn',hint:'Turn hard, it is stiff',at:AT}),
    finger:()=>({turn:7.5}),
   },
   swapvalveundo:X.lever('valveJob',AT,{off:1,p:W0.p,part:W0}),
@@ -4950,7 +4970,7 @@ function touch(e,act,pin){
  if(pin&&!(d&&(d.hold||d.drag)))return act();                           // orders by pin are given at once
  grab(e.pointerId);pend={who:e.pointerId,t:0,act,on:!!(d&&(d.hold||d.drag))}}
 const grab=id=>{try{view.setPointerCapture(id)}catch{}};                // so the end of it is heard outside the window too
-function waiting(dt){if(!pend)return;pend.t+=dt;const d=def();if(pend.t>.2&&d&&!sim.op.hold&&(d.hold==='early'||(d.hold||d.drag)&&pend.on)){const w=pend.who;pend=null;press(w)}}
+function waiting(dt){if(!pend)return;pend.t+=dt;const d=def();if(pend.t>.2&&d&&!sim.op.hold&&(d.hold==='early'||d.drag&&d.hold!==true||(d.hold||d.drag)&&pend.on)){const w=pend.who;pend=null;press(w)}}
 const press=who=>{held=who;turnFrom();sim.press()};
 // ---- the finger moves: straight, or round the prompt
 // Close to the prompt the finger goes round its middle. Anywhere else it goes round nothing in particular: then the turn is
