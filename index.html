@@ -415,19 +415,18 @@ class Sim{
   const was=this.dry,call=GG.COLD.call/this.diff,end=GG.COLD.end/this.diff;this.dry=this.fuel<=0?was+dt:!this.lit?was+dt*.4:Math.max(0,was-dt*4);if(was<call&&this.dry>=call)this.emit('coldcall');if(this.dry>=end&&!this.focus)this.doom(GG.endings.fired?'fired':undefined);
   // how much goes wrong now, and through what
   const tr=[['cold',this.flame<.45?(this.warm?.9:.15):0]];                  // the first minutes of a cold start are not a disaster
-  for(const k of this.tasks)if(k.trouble)tr.push([k.name,k.trouble(this)||0]);const T=this.trouble=tr.reduce((a,b)=>a+b[1],0),loss=T<.25?0:.031*T*this.diff*dt,B=this.blame;
+  for(const k of this.tasks)if(k.trouble)tr.push([k.name,k.trouble(this)||0]);const T=this.trouble=tr.reduce((a,b)=>a+b[1],0),loss=T<.2?0:.047*T*this.diff*dt,B=this.blame;
   for(const k in B)B[k]*=Math.exp(-dt/50);if(loss)for(const [k,v] of tr)if(v)B[k]=(B[k]||0)+loss*v/T;
-  if(this.health>0)this.health=clamp(this.health+(loss?-loss:.006*dt));
+  if(this.health>0)this.health=clamp(this.health+(loss?-loss:.005*dt));
  }
  // New trouble comes at the pace of a real player. Every pin that appears books the seconds an ordinary player needs for it
  // (GG.COST); nothing new starts before that time and some rest are over. Whoever is faster gets
- // the next one sooner. The first night also waits for whoever is slower. After that the clock goes on, and each night
- // counts on a little more speed than the one before.
- book(name){const n=this.night||2;this.free=Math.max(this.free,this.t)+(GG.COST[name]||5)*(n<2?1:Math.max(.3,.9-.075*n));this.quietAt=this.t}
+ // the next one sooner. The clock does not wait for whoever is slower, and each night counts on a little more speed.
+ book(name){const n=this.night?GG.level(this.night):2;this.free=Math.max(this.free,this.t)+(GG.COST[name]||5)*Math.max(.3,.9-.075*n);this.quietAt=this.t}
  room(){
-  const t=this.t,n=this.night||2,open=this.needs().filter(a=>a.task!=='mop'||a.urg>.5).length,rest=Math.max(1,8-2*n);
+  const t=this.t,n=this.night?GG.level(this.night):2,open=this.needs().filter(a=>a.task!=='mop'||a.urg>.5).length,rest=Math.max(1,8-2*n);
   if(!open&&!this.op.job)this.free=Math.min(this.free,t);
-  if(n<2&&open)return t-this.quietAt>25;return open<n&&t>=this.free+rest}
+  return open<n&&t>=this.free+rest}
  // Something that runs out (pellets, water, oil, ash) waits for its turn too, just before its pin would show.
  turn(name){if(!this.night||this.mayShow[name])return true;if(this.t<6||!this.room())return false;this.mayShow[name]=1;this.book(name);return true}
  director(){
@@ -435,7 +434,7 @@ class Sim{
   const w=n=>{const k=GG.tasks[n];return k&&k.trigger&&k.weight?Math.max(0,k.weight(this)):0};
   for(const n of this.todo)if(w(n)>0&&this.trigger(n)){this.book(n);return}
   // everything on the list has come: something again, as long as there is work left in tonight's budget
-  if(this.todo.length||this.night&&this.night<4||this.spare<5)return;
+  if(this.todo.length||this.spare<5)return;
   const c=[...this.list,'valve'].map(n=>[n,(GG.COST[n]||5)<=this.spare?w(n):0]);let r=this.rnd()*c.reduce((a,b)=>a+b[1],0);
   for(const [n,v] of c){r-=v;if(r<=0&&v>0){if(this.trigger(n)){this.spare-=GG.COST[n]||5;this.book(n)}return}}
  }
@@ -462,7 +461,9 @@ class Sim{
  slip(dir,again){const o=this.op,id=o.job&&o.job.id;this.slips++;o.slipCd=4;const had=o.carry;if(had)this.dropCarry();o.mode='slip';o.modeT=1.35;o.slide=dir*1.9;o.dir=dir>0?Math.PI/2:-Math.PI/2;o.q=again!==undefined?again:(!had&&id&&id!=='walk'?id:null);o.game=null;o.hold=null;o.job=null;this.emit('slip')}
 }
 // Later nights: everything wears and grows faster, trouble comes sooner.
-GG.diffOf=night=>1+.042*(night-1);
+// How heavy a night is. The first one can already be lost; after that it rises gently.
+GG.level=night=>4.6+.4*(night-1);
+GG.diffOf=night=>1+.042*(GG.level(night)-1);
 // The jobs that take turns. Lighting, pellets and the valves belong to every night, mopping follows from the rest.
 // WEAR ones come by themselves when something runs out, so for those the list decides how full it is at the start.
 GG.ROTA=['ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
@@ -470,7 +471,7 @@ GG.WEAR=['ash','demi','oil'];
 // Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working.
 GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:12,pump:17,swapvalve:20};
 // Work for the list of a night in seconds: a share of the night, minus what every night asks (lighting, valves, pellets).
-GG.budget=night=>NIGHT*(.56+.07*night)-GG.COST.start-GG.COST.valve-GG.COST.feed;
+GG.budget=night=>NIGHT*(.56+.07*GG.level(night))-GG.COST.start-GG.COST.valve-GG.COST.feed;
 // Tonight's list, filled until the budget is used up. ages: nights since each job was last seen (nothing: never). What has
 // been away the longest comes first, so nobody waits longer than three nights for a job; the rest is chance, and so is the order.
 GG.draw=(rnd,night=1,ages={},skip=[])=>{
