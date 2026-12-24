@@ -350,16 +350,16 @@ class Sim{
  emit(type,o={}){this.ev.push({type,...o})}
  hurt(v,why='cat'){this.health=clamp(this.health-v,this.focus?Math.min(this.health,.12):0);this.blame[why]=(this.blame[why]||0)+v}
  // End the night here and now, with this ending.
- doom(name=null){if(this.state!=='play'||this.focus)return;this.health=0;this.ending=name}
+ doom(name=null){if(this.state!=='play'||this.focus||this.dawn)return;this.health=0;this.ending=name}
  get focus(){const o=this.op,j=o.job,k=j&&o.step>0&&GG.tasks[j.id.split(':')[0]];return k&&k.focus?k:null}
  // The burner is clean: now the night starts.
  ready(){if(!this.prep)return;this.prep=false;this.ash=Math.min(this.ash,.08);this.emit('ready')}
  lose(){this.state='lost';this.leave();const o=this.op;o.y=0;o.mode='idle';let b=0;if(!this.ending)for(const k in GG.endings){const e=GG.endings[k],v=(e.score?e.score(this):0)*(this.seen[k]?1:1.3);if(v>b){b=v;this.ending=k}}
   const e=GG.endings[this.ending];if(e&&e.start)e.start(this);this.emit('lost',{ending:this.ending})}
  fix(k){delete this.mayShow[k];this.done[k]=(this.done[k]||0)+1;this.health=clamp(this.health+.045);this.emit('fixed',{k})}
- trigger(name,opt){const k=GG.tasks[name],ok=!!(k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
+ trigger(name,opt){const k=GG.tasks[name],ok=!!(!this.dawn&&k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
  listed(name){return this.list.includes(name)}
- needs(){const n=[],j=this.op.job&&this.op.job.id;for(const k of this.tasks)if(k.needs&&(!this.prep||k.name==='service'))k.needs(this,(id,p,urg)=>n.push({id,task:k.name,p,urg:clamp(urg),busy:j===id}));return n}
+ needs(){const n=[],j=this.op.job&&this.op.job.id;for(const k of this.tasks)if(k.needs&&(!this.prep||k.name==='service'))k.needs(this,(id,p,urg)=>this.dawn&&id!==this.dawn||n.push({id,task:k.name,p,urg:clamp(urg),busy:j===id}));return n}
 
  // ---- orders from the player
  tap(id){
@@ -367,7 +367,7 @@ class Sim{
   if(id==='cat'){if(this.t-this.petCat<14)return false;this.petCat=this.t;this.health=clamp(this.health+.02);this.emit('purr');return true}
   if(o.mode==='slip'){o.q=id;return true}
   if(o.job&&o.job.id===id)return false;
-  const [name,u]=id.split(':'),k=GG.tasks[name],steps=k&&(!this.prep||name==='service')&&k.plan(this,u===undefined?undefined:+u);if(!steps)return false;
+  const [name,u]=id.split(':'),k=GG.tasks[name],steps=k&&(!this.prep||name==='service')&&(!this.dawn||id===this.dawn)&&k.plan(this,u===undefined?undefined:+u);if(!steps)return false;
   this.leave();o.job={id,steps};o.step=-1;if(o.mode!=='down')this.advance();this.emit('order',{id});return true;
  }
  walk(x){if(this.state!=='play'||this.op.mode==='slip')return;this.leave();const X=clamp(x,XMIN,XMAX);this.op.job={id:'walk',steps:[{go:[X,walkZ(X)]}]};this.op.step=-1;if(this.op.mode!=='down')this.advance()}
@@ -387,14 +387,23 @@ class Sim{
  // ---- one step of the night
  update(dt){
   if(this.state!=='play'){this.op.st+=dt;this.endT+=dt;const e=GG.endings[this.ending];if(e&&e.update)e.update(this,dt);return}
+  if(this.dawn)return this.finish(dt);
   if(this.prep){const k=GG.tasks.service;if(k.update)k.update(this,dt);this.operator(dt);return}
   const f=this.focus,w=f?dt*GG.FOCUS:dt,h=this.health;
   this.t+=w;for(const k of this.tasks)if(k.update)k.update(this,f===k?dt:w);this.machine(w);this.director();this.operator(dt);
   if((this.look-=dt)<=0&&!f){this.look=.4;const was=this.shown;this.shown={};for(const n of this.needs()){this.met[n.task]=1;this.shown[n.id]=1;if(!was[n.id]&&!this.mayShow[n.task]&&!was[n.task])this.book(n.task);this.shown[n.task]=1}for(const k in this.mayShow)if(was[k]&&!this.shown[k])delete this.mayShow[k]}
   if(f){this.health=Math.max(this.health,Math.min(h,.12));this.dry=Math.min(this.dry,GG.COLD.end/this.diff-5)}
   if(this.health<=0)this.lose();
-  else if(this.t>=NIGHT){this.state='won';this.leave();this.op.mode='cheer';this.emit('won')}
+  else if(this.t>=NIGHT){this.t=NIGHT;const j=this.op.job;this.dawn=j&&j.id!=='walk'?j.id:null;this.late=0;if(!this.dawn)this.morning()}
  }
+ // Six o'clock with the hands full: the job in hand is finished first, down the steps and all. The rest of the machine waits,
+ // nothing new starts and nothing can go wrong any more. Leaving the job, or doing nothing for long, ends the night too.
+ finish(dt){
+  const k=GG.tasks[this.dawn.split(':')[0]],o=this.op,h=this.health;if(k.update)k.update(this,dt);if(k.name!=='valve')GG.tasks.valve.update(this,dt);
+  this.operator(dt);this.health=Math.max(this.health,h);this.late=this.finger?0:this.late+dt;
+  if((!o.job||o.job.id==='walk')&&o.mode!=='down'&&o.mode!=='slip'&&o.mode!=='sneeze'||this.late>25)this.morning();
+ }
+ morning(){this.dawn=null;this.state='won';this.leave();this.op.y=0;this.op.mode='idle';this.emit('won')}
  machine(dt){
   const v=this.valve,feed=this.lit&&this.fuel>0?(this.elec?1:this.pads.every(a=>a)?.7:.35):0;            // no power: only what falls by itself
   this.flame=lerp(this.flame,feed*(this.ash>.98?.4:1),1-Math.exp(-dt*.55));
@@ -4385,20 +4394,12 @@ GG.Actor=class{
    case 'climb':this.ladder(P,o,true);P.lean=.12;P.hy=.03;P.hz=-.13;P.hp=-.28;P.rate=24;P.roll=.05*sin(o.y/.4*PI);if(o.carry==='bag'){P.keepR=true;P.R=[.37,1.14,.03];P.roll+=.05;P.hp=-.12;P.hyaw=-.1}break;
    // broken off half way: slide down along the rails
    case 'down':if(o.y>.02){P.L=[-.19,1.02,.21];P.R=[.235,.94,.21];P.fl=[-.175,.10,.2,.2];P.fr=[.22,.10,.2,.2];P.hy=-.1;P.hz=-.16;P.lean=.02;P.hp=.25;P.rate=26;P.brow=.6}break;
-   case 'cheer':this.cheer(P,t);break;
    case 'slip':this.fall(P,GG.clamp(1-o.modeT/1.35),t);break;
    default:this.wait(P,o,sim,t,dt);
   }
   if(o.y>.3&&!P.direct&&o.mode!=='down'&&o.mode!=='climb')this.ladder(P,o,false);
   if(sim.state==='lost'&&!own)this.slump(P,t,dt);else this.tm=0;
   return P;
- }
- // Sunrise: throw the helmet up, catch it, jump.
- cheer(P,t){
-  const c=t%2.1,f=GG.clamp((c-.38)/.86),up=c>.38&&c<1.24,j=GG.clamp((c-.34)/.5),jump=sin(j*PI);P.face=.1*sin(t);P.rate=22;P.brow=1;P.hyaw=0;
-  P.ry=jump*.13;P.hy=c<.34?-.10*ease(c/.2):c>1.15?-.05*(1-ease((c-1.2)/.4)):-.05*(1-jump);P.lean=-.05;P.hp=up?-.5:-.15;P.fl=[-.12,.055-jump*.0+.03*jump,.03,.5*jump];P.fr=[.12,.055+.03*jump,-.01,.6*jump];
-  const top=c<.38?mix(1.05,1.30,ease(c/.38)):1.25;P.R=[.17,top,.10];P.L=[-.27,mix(1.0,1.27,.5+.5*sin(t*9)),.05];
-  P.hat=[c<.38?.15*ease((c-.05)/.3):up?.15+2.5*f*(1-f):.15*(1-ease((c-1.26)/.3)),0,up?f*TAU:0];
  }
  // Feet shoot away, on the back, a moment of thought, and up again. q runs from 0 to 1 in 1.35 s.
  fall(P,q,t){
@@ -4737,7 +4738,8 @@ GG.Sound=class{
   for(const k in GG.tasks){const q=GG.tasks[k].sounds;if(q&&q[e.type])q[e.type](this,e)}
  }
  powerDown(){this.thud(66,.6,.5,0,0);this.tone(220,2.4,.17,'sawtooth',44,0,0);this.tone(110,2.4,.1,'triangle',36,0,0);this.sigh(2.2,.2,0);for(let i=0;i<7;i++)this.tone(1500+rnd()*1500,.07,.035,'sine',1450,1.6+i*(.3+rnd()*.35),(rnd()-.5)*8)}
- morning(){[293.7,370,440,587.3,740,880].forEach((f,i)=>this.bell(f,2.6-i*.18,.085-.006*i,i*.17,(i-2.5)*1.4));[146.8,220,293.7].forEach(f=>this.tone(f,4.2,.05,'triangle',f,.1,0));this.birdAt=this.c.currentTime+1.3}
+ // the night is over: one soft bell, then the birds
+ morning(){this.bell(293.7,2.6,.05,0,0);this.birdAt=this.c.currentTime+1.3}
  owl(){[[0,.34],[.66,.26],[.96,.62]].forEach(([a,d])=>this.tone(372,d,.03,'sine',345,a,6.5,this.mus))}
  bird(){const x=3+rnd()*4,f=2500+rnd()*1300,n=2+Math.floor(rnd()*4);for(let i=0;i<n;i++)this.tone(f*(1+rnd()*.12),.07+rnd()*.05,.028,'sine',f*(rnd()<.5?1.32:.8),i*(.11+rnd()*.03),x)}
 
