@@ -455,7 +455,7 @@ GG.diffOf=night=>1+.042*(night-1);
 GG.ROTA=['ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
 GG.WEAR=['ash','demi','oil'];
 // Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working. From tools/cost.mjs.
-GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:10,pump:17,swapvalve:20};
+GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:12,pump:17,swapvalve:20};
 // Work for the list of a night in seconds: a share of the night, minus what every night asks (lighting, valves, pellets).
 GG.budget=night=>NIGHT*(.5+.05*night+.03*Math.max(0,night-4))-GG.COST.start-GG.COST.valve-GG.COST.feed;
 // Tonight's list, filled until the budget is used up. ages: nights since each job was last seen (nothing: never). What has
@@ -1865,13 +1865,13 @@ GG.task('board',{focus:true,
 </script>
 <script>// Thermal runaway, the big scene of the night: the feed screw sticks open and the fire will not stop growing.
 // First cut the feed with the emergency stop on the desk, then let cold water in at the boiler and bring the
-// temperature down slowly: too little water and it climbs again, too much and the boiler gets a cold shock.
+// temperature down slowly: too little water and it climbs again, much too much and the boiler gets a cold shock.
 // The cooling valve is a real wheel: it turns with the finger and stays where it is left. The fire surges, so it needs
 // steering all the time. Only when the operator walks away it runs shut by itself.
 (()=>{const {simClamp:clamp,simLerp:lerp}=GG;
-const T0=.45,GOAL=.22,HALF=.1;                 // temperature at the start, when it is safe again, half the green band
+const T0=.45,GOAL=.22,HALF=.14;                // temperature at the start, when it is safe again, half the green band
 const STOP=[-2.723,1.27,.833];                   // the red mushroom on the desk
-const TURN=6.6,WARM=.085,COLD=.3,FALL=.075;      // radians from shut to open; per second: heating, cooling when fully open, the band going down
+const TURN=6.6,WARM=.06,COLD=.2,FALL=.06;       // radians from shut to open; per second: heating, cooling when fully open, the band going down
 const WHEEL=[3.72,1.0,.6],TILT=.72;              // the cooling wheel leans towards the player
 const how=r=>r.on?clamp((r.T-T0)/(1-T0)):0;      // 0 just started .. 1 about to go
 // A point in the room as seen by the operator, for hands that must be at the right place.
@@ -1901,13 +1901,13 @@ GG.task('runaway',{urgent:true,
   if(!r.cut||!g){r.shock=Math.max(0,r.shock-dt);return}
   const d=r.T-r.band;
   if(Math.abs(d)<=HALF){r.band-=FALL*dt;r.shock=Math.max(0,r.shock-dt*.5);if(r.band<=GOAL)this.done(s)}
-  else if(d>0){r.band+=.05*dt;r.shock=Math.max(0,r.shock-dt*.5)}                  // too hot: ground is lost
-  else if((r.shock+=dt)>.95){r.shock=0;r.T=Math.min(.9,r.T+.16);r.slam=.55;s.hurt(.04,'runaway');s.emit('shock');if(s.leaks.length<4)s.trigger('leak',{kind:'water'})}
+  else if(d>0)r.shock=Math.max(0,r.shock-dt*.5);                                 // too hot: the band waits, what was won stays won
+  else if((r.shock+=dt)>1.7){r.shock=0;r.T=Math.min(.9,r.T+.12);r.slam=.55;s.hurt(.04,'runaway');s.emit('shock');if(s.leaks.length<4)s.trigger('leak',{kind:'water'})}
  },
  // Turn the wheel by v (1 is all the way open), up to its ends.
  wheel(s,v){const r=s.ra,c=clamp(r.c+v);r.turn+=c-r.c;r.c=c},
  // How hard the fire pushes: it surges slowly up and down, starting calm.
- heat:(r,g)=>WARM+Math.min(1,g.t/1.5)*(.1*Math.sin(g.t*1.15+r.ph)+.03*Math.sin(g.t*3.1+r.ph*2)),
+ heat:(r,g)=>WARM+Math.min(1,g.t/1.5)*(.045*Math.sin(g.t*1.15+r.ph)+.015*Math.sin(g.t*3.1+r.ph*2)),
  cutFeed(s){const r=s.ra;if(!r.on||r.cut)return;r.cut=1;s.emit('estop')},
  done(s){const r=s.ra;r.on=0;r.T=0;r.band=null;s.health=clamp(s.health+.06);s.emit('cooled');s.fix('runaway');if(s.op.game&&s.op.game.k==='cool')s.advance()},
  // Ignored for too long. It hurts a lot, but the night can still be saved.
@@ -1915,10 +1915,11 @@ GG.task('runaway',{urgent:true,
   s.trigger('fire',{i:0});if(s.diff>1.1||s.rnd()<.5)s.trigger('fire',{i:2});if(s.leaks.length<4)s.trigger('leak',{id:1});
   if(o.game&&o.game.k==='cool')s.leave();if(o.y<.05&&!o.stool&&o.x<2.6&&o.mode!=='slip')s.slip(o.x<-1.6?-1:1)},
 
- needs(s,put){const r=s.ra;if(!r.on)return;const k=how(r);if(!r.cut)put('runaway',[-2.72,2.2,.85],.55+.45*k);put('runaway:2',[3.72,1.85,.6],r.cut?.6+.4*k:.2)},
+ needs(s,put){const r=s.ra;if(!r.on)return;const k=how(r);if(!r.cut)put('runaway',[-2.72,2.2,.85],.55+.45*k);else put('runaway:2',[3.72,1.85,.6],.6+.4*k)},
  plan(s,uid){const r=s.ra;if(!r.on)return null;
-  if(uid===2)return [{go:[3.33,1.03],face:2.39},{game:'cool'}];
-  return r.cut?null:[{go:[-3.22,1.5],face:Math.PI},{act:'estop',t:.52,then:q=>GG.tasks.runaway.cutFeed(q)}]},
+  // always the stop first, then straight on to the wheel: without the stop the wheel can never win
+  const stop=r.cut?[]:[{go:[-3.22,1.5],face:Math.PI},{act:'estop',t:.52,then:q=>GG.tasks.runaway.cutFeed(q)}];
+  return uid!==2&&r.cut?null:[...stop,{go:[3.33,1.03],face:2.39},{game:'cool'}]},
  games:{cool:{hold:'early',
   start(s){const r=s.ra;r.band=r.cut?Math.max(r.band||0,r.T,.42):null},
   update(s){const r=s.ra;if(!r.on){s.advance();return}if(r.cut&&r.band===null)r.band=Math.max(r.T,.42)},
