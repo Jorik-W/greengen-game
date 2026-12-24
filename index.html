@@ -84,9 +84,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #mugs svg { width: 28px; height: 28px; }
 #mugs.pop svg { animation: pop .5s cubic-bezier(.3, 1.8, .5, 1); }
 #calm { display: flex; align-items: center; gap: 7px; }
-#calm svg { width: 24px; height: 24px; margin: 0 2px; }
-#calm span { width: clamp(56px, 6.4vw, 108px); height: 5px; border-radius: 5px; background: rgba(243, 237, 224, .22); overflow: hidden; }
-#calm i { display: block; height: 100%; border-radius: 5px; transform-origin: 0 50%; }
+#calm svg { width: 38px; height: 38px; margin: 0 -5px; }
 #calm.low svg { animation: beat .8s infinite ease-in-out; }
 #btns { right: var(--r); top: var(--t); display: grid; gap: 6px; }
 #btns button { width: 44px; height: 44px; padding: 10px; border-radius: 50%; pointer-events: auto; }
@@ -180,8 +178,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
  <div id="act" aria-live="polite"><svg viewBox="0 0 120 120" aria-hidden="true"></svg><b></b></div>
  <header id="hud">
   <div id="info">
-   <div id="mugs" aria-label="Mugs of coffee powered"><svg viewBox="0 0 24 24"><path d="M5 8h11v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h1.500a2.500 2.500 0 0 1 0 5H16"/></svg><b>0</b></div>
-   <div id="calm" aria-label="How calm the machine is"><svg viewBox="0 0 24 24"></svg><span><i></i></span></div>
+   <div id="mugs" aria-label="Score"><svg viewBox="0 0 24 24"><path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/></svg><b>0</b></div>
+   <div id="calm" aria-label="Patience left"><svg viewBox="0 0 24 24"></svg></div>
   </div>
   <div id="btns"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button><button id="mute" aria-label="Sound off" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 10v4h3l4 3.500v-11L8 10z"/><path class="w" d="M15 9.500c1.300 1.300 1.300 3.700 0 5M17.500 7c2.600 2.600 2.600 7.400 0 10"/><path class="x" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg></button></div>
   <div id="night" aria-label="The night so far"><svg viewBox="0 0 24 24"><path d="M19 14.500A7.500 7.500 0 1 1 9.500 5a6 6 0 0 0 9.500 9.500z"/></svg><span><i id="past"></i><i id="moon"></i></span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></svg></div>
@@ -4827,7 +4825,8 @@ const HINT={pour:'Hold to pour, let go in the green',sneeze:'Tap when the ring t
 // For a gesture without words of its own.
 const SAY={turn:()=>'Go round with your finger',swipe:p=>p.dir?'Drag along':p.axis==='y'?'Rub up and down':'Rub to and fro',tilt:()=>'Tip it into the green',aim:()=>'Drag to aim'};
 const PHONE='<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M10.500 6h3M3.500 9.500v5M20.500 9.500v5"/></svg>';
-const CAT='<path d="M5.500 9.500 5 4.500l4 2.300h6l4-2.300-.5 5v4.500c0 3.500-3 5.500-6.500 5.500s-6.500-2-6.500-5.500z"/>',EYES=[' <path d="M8.300 13c.5.800 1.700.8 2.200 0M13.500 13c.5.800 1.700.8 2.200 0"/>','<path d="M9.400 11.800v1.400M14.600 11.800v1.400" stroke-width="2.600"/>'];
+// How much patience is left, as a stopwatch: the coloured part of the dial runs out, the hand stands at its end.
+const WATCH=(v,c)=>{const a=-Math.PI/2+TAU*clamp(v,.001,.999),p=(r,q)=>(12+r*Math.cos(q)).toFixed(2)+' '+(13.6+r*Math.sin(q)).toFixed(2);return `<path d="M12 13.600L12 7.600A6 6 0 ${v>.5?1:0} 1 ${p(6,a)}Z" fill="${c}" fill-opacity=".5" stroke="none"/><circle cx="12" cy="13.600" r="7.800"/><path d="M10 2.600h4M12 2.600v3.200M18 6.900l1.300-1.300"/><path d="M12 13.600L${p(5.6,a)}" stroke="${c}"/>`};
 // A pin stands above its spot, except where that would cover something: above the ash drawer is the fire window.
 const below=n=>n.task==='ash'&&n.p[0]<0;
 const LABEL={start:'Light the burner',demi:'Demi water',runaway:'Overheating',oil:'Turbine oil',service:'Clean the burner',pump:'Feed pump',swapvalve:'Stuck valve',feed:'Pellets',ash:'Ash box',leak:'Leak',mop:'Floor',valve:'Valves',fire:'Fire',board:'Circuit board'};
@@ -4863,7 +4862,7 @@ GG.UI=class{
   this.prompt(sim,stage,dt,playing);this.teach(sim,stage,playing,list);
   const quiet=!!sim.focus;if(this.tt>0&&playing&&!quiet)this.tt-=dt;set(this.tip,'.on',this.tt>0&&!this.low&&!quiet);      // a message waits until the fine work is done
   // night line, calm, mugs
-  set($('#moon'),'left',(clamp(sim.t/GG.NIGHT)*100).toFixed(1)+'%');set($('#past'),'transform',`scaleX(${clamp(sim.t/GG.NIGHT).toFixed(3)})`);const c=$('#calm i');set(c,'transform',`scaleX(${sim.health.toFixed(3)})`);set(c,'background',sim.health>.5?W:heat(Math.round((1-sim.health)*40)/40));set($('#calm svg'),'html',CAT+EYES[sim.health<.5||sim.fires&&sim.fires.length?1:0]);set($('#calm'),'.low',sim.health<.3);
+  set($('#moon'),'left',(clamp(sim.t/GG.NIGHT)*100).toFixed(1)+'%');set($('#past'),'transform',`scaleX(${clamp(sim.t/GG.NIGHT).toFixed(3)})`);set($('#calm svg'),'html',WATCH(Math.round(sim.health*100)/100,sim.health>.5?W:heat(Math.round((1-sim.health)*40)/40)));set($('#calm'),'.low',sim.health<.3);
   if(this.m0!==sim.mugs){this.m0=sim.mugs;const m=$('#mugs');m.querySelector('b').textContent=sim.mugs;m.classList.remove('pop');void m.offsetWidth;if(sim.mugs)m.classList.add('pop')}
  }
  // The prompt stands beside the operator, on the side away from the work, with a thin line to the hands.
@@ -4927,10 +4926,10 @@ function order(id){if(mode!=='play'||paused)return;snd.start();if(sim.op.hold){s
 // Which jobs were seen in which night, so every night can bring what was missing before, also after closing the game.
 let rota=null,metN=0;const met=()=>{const k=Object.keys(sim.met);if(k.length===metN)return;metN=k.length;for(const a of k)rota.last[a]=rota.n;save.set('rota',rota)};
 function start(n){night=n;rota=save.get('rota',{n:0,last:{}});rota.n++;metN=0;save.set('rota',rota);const ages={};for(const k in rota.last)ages[k]=rota.n-rota.last[k];sim=new GG.Sim({ages,seed:(Date.now()&0xffff)+n,night:n,seen:save.get('ends',{}),service:GG.serviceDue(n)&&cleaned!==n});mode='play';paused=false;held=pend=null;world.reset(sim);ui.scene(false);ui.card('');snd.start();last=0;if(n===1&&!ui.seen.tap)ui.say('Keep it running until the sun comes up.');if(sim.prep)ui.say('Three nights of ash. Clean out the burner first.',6)}
-const MUG='<path d="M5 8h11v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h1.500a2.500 2.500 0 0 1 0 5H16"/><path d="M8.500 5.500c-.8-1 .8-1.500 0-2.500M12.500 5.500c-.8-1 .8-1.500 0-2.500"/>';
+const DONE='<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/>';
 function title(){mode='title';ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p><button data-go="start">Start</button>${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
 function end(){const old=save.get('best',0),won=sim.state==='won',rec=sim.mugs>old,E=won?null:GG.endings[sim.ending]||{},ends=save.get('ends',{}),fresh=!!(E&&E.name&&!ends[E.name]);if(rec)save.set('best',sim.mugs);if(E&&E.name){ends[E.name]=(ends[E.name]||0)+1;save.set('ends',ends)}const line=E&&(typeof E.line==='function'?E.line(sim):E.line);
- ui.card(`<div><h1>${won?'Good morning':E.title||'Lights out'}</h1><p>${won?`Night ${night} is done.`:line||''}</p><p class="big" aria-label="${sim.mugs} mugs of coffee"><svg viewBox="0 0 24 24">${MUG}</svg><b>${sim.mugs}</b><small>${rec?'Your best night':'Best '+Math.max(old,sim.mugs)}</small></p>${won?ui.tally(sim):ui.book(ends,sim.ending,false,fresh)}<button data-go="${won?'next':'again'}">${won?'Next night':'Try again'}</button></div>`,aside,true)}
+ ui.card(`<div><h1>${won?'Good morning':E.title||'Lights out'}</h1><p>${won?`Night ${night} is done.`:line||''}</p><p class="big" aria-label="Score ${sim.mugs}"><svg viewBox="0 0 24 24">${DONE}</svg><b>${sim.mugs}</b><small>${rec?'Your best night':'Best '+Math.max(old,sim.mugs)}</small></p>${won?ui.tally(sim):ui.book(ends,sim.ending,false,fresh)}<button data-go="${won?'next':'again'}">${won?'Next night':'Try again'}</button></div>`,aside,true)}
 // The card stands on the side where the point of the scene is not: the operator, or what the ending gives as point(sim).
 let aside='left',skipAt=0;const point=()=>{const E=sim.state==='lost'&&GG.endings[sim.ending];return (E&&E.point&&E.point(sim))||[sim.op.x,1.2,sim.op.z]};
 // Chosen when the scene starts, and again just before the card comes: the operator may have run to the other side.
