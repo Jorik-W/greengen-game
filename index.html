@@ -258,12 +258,12 @@ GG.fixtures={
   GG.fixtures.merge(K,g);return {g,still:look===undefined?GG.fixtures.still(K,g,.25,.17,.21):null}},
 };
 </script>
-<script>// Core rules of the shift: the machine, the operator and the clock. It goes on until something ends it. Every job lives in its own file in src/tasks.
+<script>// Core rules of the shift: the machine, the operator and the clock. It goes on until something ends it, or until the cat takes over. Every job lives in its own file in src/tasks.
 // No graphics and no sound in here, so it also runs in node for the tests.
 (function(root){
 const GG=root.GG=root.GG||{};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
-const ROUND=120,SERVICE=360;                     // seconds: a new list of jobs, the burner is cleaned out
+const ROUND=120,SERVICE=360,HOME=300;            // seconds: a new list of jobs, the burner is cleaned out, time to go home
 const XMIN=-6.4,XMAX=5.8;                        // where the operator can walk
 // The walkway: in front of the desk and burner on the left, closer to the machine on the right.
 const walkZ=x=>x<-1.35?1.52:x>-.7?1.16:lerp(1.52,1.16,(x+1.35)/.65);
@@ -331,7 +331,7 @@ class Sim{
   // Maintenance: due, waiting for a quiet moment; prep, the clock stands still and only the task 'service' exists, until it calls
   // ready(). First the machine is switched off and runs down; off: it stands still and is cold, so the burner may be opened.
   this.shift=shift;this.due=false;this.prep=this.off=false;this.served=-since;this.serviceAt=Math.max(45,SERVICE-since);  // since: seconds played after the last time, in earlier shifts
-  this.blame={};this.allBlame={};this.hit={};this.now={};this.fedAt=-99;  // when each cause last struck; what goes wrong at this moment; when pellets were last added
+  this.home=null;this.late=0;this.blame={};this.hit={};this.now={};this.fedAt=-99;  // when each cause last struck; what goes wrong at this moment; when pellets were last added
   this.seen=seen;this.ending=null;this.endT=0;
  
   this.valve={gen:0,byp:1,want:null,moving:0};this.genHot=0;     // 0 closed .. 1 open
@@ -363,18 +363,18 @@ class Sim{
  ready(){if(!this.prep)return;this.prep=this.off=false;this.warm=false;this.dry=0;this.ash=.05;this.served=this.t;this.serviceAt=this.t+SERVICE;this.emit('ready')}
  lose(){const o=this.op,fed=o.job&&o.job.id==='feed'||this.t-this.fedAt<6;this.state='lost';this.leave();
   // The ending has to fit what is wrong now: what was solved before hardly counts, and nobody dies (dies:true) of adding pellets.
-  this.allBlame={...this.blame};for(const k in this.blame)if(!(this.now[k]>0)&&!(this.t-this.hit[k]<4))this.blame[k]*=.12;
+  for(const k in this.blame)if(!(this.now[k]>0)&&!(this.t-this.hit[k]<4))this.blame[k]*=.12;
   o.y=0;o.mode='idle';let b=0;if(!this.ending)for(const k in GG.endings){const e=GG.endings[k],v=e.dies&&fed?0:(e.score?e.score(this):0)*(this.seen[k]?1:1.3);if(v>b){b=v;this.ending=k}}
   const e=GG.endings[this.ending];if(e&&e.start)e.start(this);this.emit('lost',{ending:this.ending})}
  fix(k){delete this.mayShow[k];this.done[k]=(this.done[k]||0)+1;if(this.shift&&k in this.wear)this.wear[k]=Math.min(this.wear[k],.5);this.health=clamp(this.health+.045);this.emit('fixed',{k})}
- trigger(name,opt){const k=GG.tasks[name],ok=!!(k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
+ trigger(name,opt){const k=GG.tasks[name],ok=!!(this.home===null&&k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
  listed(name){return this.list.includes(name)}
  // A new list, so that every job keeps coming round: at the start, and then every ROUND seconds at the same pace.
  draw(budget=GG.BUDGET){
   this.round++;this.roundAt=this.t+ROUND;const ages={};for(const k in this.last)ages[k]=this.round-this.last[k];
   this.list=GG.draw(this.rnd,this.shift?budget:1e3,ages);this.todo=this.list.filter(k=>!GG.WEAR.includes(k));this.spare=this.shift?Math.max(0,budget-this.list.reduce((a,k)=>a+GG.COST[k],0)):60;
   if(this.t>0)for(const k of GG.WEAR)GG.tasks[k].round(this,this.listed(k),ROUND*lerp(.14,.5,this.rnd()))}
- needs(){const n=[],j=this.op.job&&this.op.job.id;for(const k of this.tasks)if(k.needs&&(!this.prep||k.name==='service'))k.needs(this,(id,p,urg)=>n.push({id,task:k.name,p,urg:clamp(urg),busy:j===id}));return n}
+ needs(){const n=[],j=this.op.job&&this.op.job.id;for(const k of this.tasks)if(k.needs&&(!this.prep||k.name==='service'))k.needs(this,(id,p,urg)=>this.home!==null&&id!==this.home||n.push({id,task:k.name,p,urg:clamp(urg),busy:j===id}));return n}
 
  // ---- orders from the player
  tap(id){
@@ -382,7 +382,7 @@ class Sim{
   if(id==='cat'){if(this.t-this.petCat<14)return false;this.petCat=this.t;this.health=clamp(this.health+.02);this.emit('purr');return true}
   if(o.mode==='slip'){o.q=id;return true}
   if(o.job&&o.job.id===id)return false;
-  const [name,u]=id.split(':'),k=GG.tasks[name],steps=k&&(!this.prep||name==='service')&&k.plan(this,u===undefined?undefined:+u);if(!steps)return false;
+  const [name,u]=id.split(':'),k=GG.tasks[name],steps=k&&(!this.prep||name==='service')&&(this.home===null||id===this.home)&&k.plan(this,u===undefined?undefined:+u);if(!steps)return false;
   this.leave();o.job={id,steps};o.step=-1;if(o.mode!=='down')this.advance();this.emit('order',{id});return true;
  }
  walk(x){if(this.state!=='play'||this.op.mode==='slip')return;this.leave();const X=clamp(x,XMIN,XMAX);this.op.job={id:'walk',steps:[{go:[X,walkZ(X)]}]};this.op.step=-1;if(this.op.mode!=='down')this.advance()}
@@ -403,13 +403,21 @@ class Sim{
  update(dt){
   if(this.state!=='play'){this.op.st+=dt;this.endT+=dt;const e=GG.endings[this.ending];if(e&&e.update)e.update(this,dt);return}
   if(this.prep){this.runOff(dt);const k=GG.tasks.service;if(k.update)k.update(this,dt);this.operator(dt);return}
+  if(this.home!==null)return this.goHome(dt);
   const f=this.focus,w=f?dt*GG.FOCUS:dt,h=this.health;
   this.t+=w;for(const k of this.tasks)if(k.update)k.update(this,f===k?dt:w);this.machine(w);this.director();this.operator(dt);
   if((this.look-=dt)<=0&&!f){this.look=.4;const was=this.shown;this.shown={};for(const n of this.needs()){if(this.last[n.task]!==this.round){this.last[n.task]=this.round;this.news=1}this.shown[n.id]=1;if(!was[n.id]&&!this.mayShow[n.task]&&!was[n.task])this.book(n.task);this.shown[n.task]=1}for(const k in this.mayShow)if(was[k]&&!this.shown[k])delete this.mayShow[k]}
   if(this.pouring)this.health=Math.max(this.health,Math.min(h,.12));
   if(f){this.health=Math.max(this.health,Math.min(h,.12));this.dry=Math.min(this.dry,GG.COLD.end/this.diff-5)}
   if(this.health<=0)return this.lose();
-  if(this.shift){if(this.t>=this.roundAt)this.draw();this.upkeep()}
+  if(this.shift){if(this.t>=HOME){this.t=HOME;const j=this.op.job;this.home=j&&j.id!=='walk'?j.id:'';return}if(this.t>=this.roundAt)this.draw();this.upkeep()}
+ }
+ // Lasted long enough: the ending 'cat' is the reward. The job in hand is finished first, down the steps and all; the rest
+ // waits and nothing can go wrong any more. Leaving the job, or doing nothing for long, counts as finished too.
+ goHome(dt){
+  const o=this.op,h=this.health,k=GG.tasks[this.home.split(':')[0]];if(k&&k.update)k.update(this,dt);if(k&&k.name!=='valve')GG.tasks.valve.update(this,dt);
+  this.operator(dt);this.health=Math.max(this.health,h);this.late=this.finger?0:this.late+dt;
+  if((!o.job||o.job.id==='walk')&&o.mode!=='down'&&o.mode!=='slip'&&o.mode!=='sneeze'||this.late>25){this.ending='cat';this.lose()}
  }
  machine(dt){
   const v=this.valve,feed=this.lit&&this.fuel>0?(this.elec?1:this.pads.every(a=>a)?.7:.35):0;            // no power: only what falls by itself
@@ -485,7 +493,7 @@ GG.BUDGET=ROUND*.882-GG.COST.feed;
 GG.draw=(rnd,left,ages={})=>GG.ROTA.map(k=>[k,(ages[k]??99)+rnd()*.99]).sort((a,b)=>b[1]-a[1]).map(a=>a[0]).filter(k=>GG.COST[k]<=left&&(left-=GG.COST[k],true));
 GG.COLD={call:9,end:24};
 GG.FOCUS=.25;                                    // speed of everything else during fine work
-GG.Sim=Sim;Object.assign(GG,{ROUND,XMIN,XMAX,walkZ,simClamp:clamp,simLerp:lerp});
+GG.Sim=Sim;Object.assign(GG,{ROUND,HOME,XMIN,XMAX,walkZ,simClamp:clamp,simLerp:lerp});
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 <script>// Lighting the burner, the first job, and again when the pellets have run out or the burner was cleaned: fan on at the desk,
@@ -2720,7 +2728,7 @@ GG.task('swapvalve',{
 });
 })();
 </script>
-<script>// Ending 'cat': when nothing else fits. The lights go out, and when they come back somebody else is running the place.
+<script>// Ending 'cat': the reward for five minutes (HOME in sim.js), so it has no score. The lights go out, and when they come back somebody else is running the place.
 (()=>{
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
 const DARK=1.0,EYES=1.55,LAMP=2.05,PRESS=3.0,LOOK=3.75,LEN=5.8;              // cat gone, eyes at the desk, helmet lamp, the red button, a look
@@ -2729,14 +2737,13 @@ const SEAT=[-3.03,1.02,.36],TURN=.16,BUTTON=[-2.715,1.345,.885],EDGE=[-3.16,1.42
 const SPINE=[0,.10,-.20,.09, 0,.15,-.17,.15, 0,.21,-.12,.172, 0,.29,-.075,.162, 0,.37,-.03,.143, 0,.44,.015,.122, 0,.50,.05,.10, 0,.555,.07,.08],TAIL=[.05,.08,-.22,.05, .2,.06,-.2,.046, .32,.02,-.1,.044, .36,-.08,-.02,.040, .35,-.2,.02,.034];
 const HIND=q=>[q*.12,.12,-.08,.10, q*.15,.06,.06,.06, q*.13,.035,.15,.045];
 GG.ending('cat',{
- title:'Replaced',line:'The cat runs it better.',len:LEN,
+ title:'Replaced',line:'The cat runs it better.<br>Well done, go home now.',len:LEN,
  icon:'<path d="M5.500 9.500 5 4.500l4 2.300h6l4-2.300-.5 5v4.500c0 3.500-3 5.500-6.500 5.500s-6.500-2-6.500-5.500z"/><path d="M9.400 11.800v1.400M14.600 11.800v1.400"/>',
- score:()=>.02,
  point:()=>[-2.55,1.2,.9],
  start(s){s.op.mode='replaced';s.elec=0;s.power=0},
  update(s,dt){
   const t=s.endT,o=s.op,hit=(k,at)=>{if(!s[k]&&t>=at){s[k]=1;return true}};
-  if(hit('dark',DARK+.12)){o.x=-1.72;o.z=1.5;o.dir=-1.05}
+  if(hit('dark',DARK+.12)){o.x=-1.72;o.z=1.5;o.dir=-1.05;s.fires.length=s.leaks.length=s.puddles.length=0;s.steamLoss=s.genHot=s.ra.on=0;s.pumpJob.on=s.valveJob.on=false}     // the cat has solved it all
   if(hit('lamped',LAMP))s.emit('lampclick');
   if(hit('pressed',PRESS)){s.elec=1;s.p=.2;s.emit('takeover')}
   if(hit('purred',LOOK+.25))s.emit('purr');
@@ -4083,105 +4090,6 @@ GG.ending('turbine',{
 });
 })();
 </script>
-<script>// Ending 'ghost': everything went wrong at once. The operator is gone, the work is not.
-(()=>{const {sin,cos,abs,max,min,PI,floor,random:rnd}=Math,clamp=(v,a=0,b=1)=>max(a,min(b,v)),ease=(t,a=0,b=1)=>{t=clamp((t-a)/(b-a));return t*t*(3-2*t)},lerp=(a,b,t)=>a+(b-a)*t,mix3=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
-const S=1.32,HIP=.5*S,LIE=[-2.33,1.20],HOVER=.13,HIGH=.50;                 // where the hips of the body lie: legs up against the desk
-// Moments in seconds: rises, stands, shrugs, sees the mess, goes there, mops.
-const Q={RISE:1.35,UP:3.0,SHRUG:3.95,SEE:4.75,GO:5.55,MOP:6.45,LEN:7.8},W0=3.3,PAUSE=11,REST=2.2;
-// Mopping goes on for ever: strokes, and now and then a rest on the handle. a: how much of the work is going on
-const work=t=>{const u=((t-Q.MOP)%PAUSE+PAUSE)%PAUSE,k=t<Q.MOP?0:1,r=u>PAUSE-REST?ease(u,PAUSE-REST,PAUSE-REST+.4)*(1-ease(u,PAUSE-.35,PAUSE)):0;return {a:k*(1-r),r:r*k,ph:sin(max(0,t-Q.MOP)*W0)}};
-const lying=P=>{P.rx=-PI/2;P.ry=.155;P.steps=false;P.face=-PI/2;P.rate=30;P.lean=-.02;P.fl=[-.085,.355,.435,-.18];P.fr=[.10,.30,.425,-.05];P.L=[-.20,.50,.10];P.R=[.40,.93,-.10];P.hp=.10;P.hyaw=.62;P.shut=1;P.hat=[.035,.03,.06]};
-
-GG.ending('ghost',{
- dies:true,title:'Dead',line:'The shift goes on.',len:Q.LEN,Q,work,
- icon:'<path d="M6 20.500V10a6 6 0 0 1 12 0v10.500l-2-1.600-2 1.600-2-1.600-2 1.600-2-1.600z"/><path d="M4.800 8.800h14.400"/><path d="M10 12.200v.9M14 12.200v.9"/>',
- // Three or more causes in this shift (allBlame: also what was solved) and two of them still open, or the bang of the burner as the last blow of a bad shift.
- score(s){if(Object.keys(s.now).filter(k=>k!=='cold').length<2)return 0;const b=Object.values(s.allBlame).map(v=>v*.8).filter(v=>v>.07).sort((a,b)=>b-a);let v=b.length<3?0:.40*(b[0]+b[1]+b[2])+.06*(b.length-3);const r=s.ra;if(b.length>1&&(s.blame.runaway||0)>.18&&r&&!r.on&&s.fires&&s.fires.length)v+=.12;return v},
- start(s){
-  const o=s.op;let d=(s.puddles||[]).filter(a=>a.x>-.35&&a.x<1.9&&a.size>.3).sort((a,b)=>a.x-b.x)[0];if(!d&&GG.spill)d=GG.spill(s,'ash',.22,1.06,.8);
-  Object.assign(o,{x:LIE[0]-HIP,z:LIE[1],y:0,dir:-PI/2,mode:'flat',v:0,carry:null,job:null});s.ghost={x:d?d.x:.2,z:d?d.z:1.06,n:0,sw:0,op:null}},
- update(s){
-  const g=s.ghost,t=s.endT,step=(n,a,e)=>{if(g.n===n&&t>=a){g.n++;s.emit(...e)}};s.op.mode='flat';
-  step(0,0,['ghostbang',{shake:9}]);step(1,.95,['ghostbell']);step(2,Q.RISE,['ghostrise']);step(3,Q.SEE+.35,['ghostsigh']);step(4,Q.GO+.15,['ghostmop']);
-  const w=work(t),k=floor((t-Q.MOP)*W0/PI+.5);if(t>Q.MOP&&k!==g.sw){g.sw=k;if(w.a>.6)s.emit('ghostswab',{x:g.x,far:t>Q.LEN+6})}},
- camera(s,t){const a=ease(t,.2,1.6),b=ease(t,Q.GO-.3,Q.MOP+.6);return [lerp(-.24*a,-.06,b),lerp(-.25*a,-.03,b),lerp(1+.75*a,1.14,b)]},
- light(L,s,t,dt){const k=ease(t,.1,1.2);L.lamp=0;L.moon=lerp(1,1.42,k);L.fire*=lerp(1,.75,k);L.alarm=0},
-
- poses:{
-  flat(P,o,s,t){lying(P)},
-  // The ghost: its own small sim, see view.
-  ghostly(P,o,s,t){
-   const q=s.endT,u=ease(q,Q.RISE,Q.UP),bob=.022*sin(t*1.9)*u,m=P;P.steps=false;P.rate=26;
-   lying(m);const L0={...m};if(q<Q.RISE)return;
-   // up: first the whole body lifts, then it swings upright round the hips
-   const tilt=ease(q,Q.RISE+.35,Q.UP),hip=lerp(.155,HIP+lerp(HIGH,HOVER,ease(q,Q.GO-.1,Q.MOP-.2)),ease(q,Q.RISE,Q.UP-.1))+bob;P.rate=lerp(30,16,u);P.rx=-PI/2*(1-tilt);P.ry=hip-HIP*cos(P.rx);P.lean=0;
-   const hang={fl:[-.085,.045,-.03,.38],fr:[.085,.055,-.06,.46],L:[-.25,.50,.04],R:[.25,.50,.04]};for(const k in hang)P[k]=mix3([...L0[k],0].slice(0,k[0]==='f'?4:3),hang[k],u);
-   P.shut=q<Q.RISE+1.0?1:0;P.hat=null;P.hp=lerp(.1,.02,u);P.hyaw=lerp(.62,0,u);P.face=q<Q.UP-.45?-PI/2:.10;
-   // looks at the hands, then at what lies there
-   if(q>Q.UP-.1&&q<Q.SHRUG+.1){const a=ease(q,Q.UP-.1,Q.UP+.25),b=ease(q,Q.UP+.50,Q.UP+.72);P.L=mix3(P.L,[-.12,.80,.27],a*(1-.6*b));P.R=mix3(P.R,[.12,.80,.27],a*(1-.6*b));P.hp=.42*a;P.hyaw=.22*sin(q*7)*a*(1-b);if(b>.1){P.look=[LIE[0]+.75,.25,LIE[1]];P.brow=1}}
-   // well, then
-   if(q>=Q.SHRUG&&q<Q.SEE+.15){const a=ease(q,Q.SHRUG,Q.SHRUG+.22)*(1-ease(q,Q.SEE-.22,Q.SEE+.02));P.L=mix3(P.L,[-.37,.79,.20],a);P.R=mix3(P.R,[.37,.79,.20],a);P.hy=.03*a;P.roll=.07*a;P.hp=-.10*a;P.hyaw=.18*a;P.brow=a;P.rate=20}
-   // the mess; a sigh
-   if(q>=Q.SEE&&q<Q.GO+.2){const a=ease(q,Q.SEE+.3,Q.SEE+.62)*(1-ease(q,Q.GO-.1,Q.GO+.15)),i=ease(q,Q.SEE+.12,Q.SEE+.34)*(1-a);P.face=.75;P.look=[s.ghost.x,.05,s.ghost.z];P.lean=.20*a-.08*i;P.hy=.02*i-.03*a;P.L=mix3(P.L,[-.20,.44,.14],a);P.R=mix3(P.R,[.20,.44,.14],a);P.shut=a*.6}
-   if(q<Q.GO)return;
-   // off to work, mop in hand, and never done
-   const w=work(q),g=ease(q,Q.GO,Q.GO+.35),y=-P.ry/S,sw=w.ph*w.a;P.face=1.12;P.rate=lerp(12,24,g);P.lean=.10+.06*w.a-.04*w.r+.16*sin(clamp((q-Q.GO)/(Q.MOP-Q.GO))*PI);P.twist=.20*sw;P.hx=.02*sw;
-   const F=[.34*sw+.05,y+.02,lerp(.40,.60+.05*cos(q*W0*2),w.a)],U=[.13+.10*sw,1.02+y*.3,lerp(.24,.30,w.a)],up=k=>mix3(F,U,k);s.F=F;s.U=U;P.R=mix3(P.R,up(.96),g);P.L=mix3(P.L,up(.70),g);
-   P.fl=[-.10,.05,.03-.03*sw,.34];P.fr=[.10,.05,-.07+.03*sw,.42];P.look=w.r>.4?[LIE[0]+.8,.3,LIE[1]]:[s.ghost.x+.25*sw,0,s.ghost.z+.1];P.shut=w.r>.4&&w.r<.9?.6:0;if(w.r>0){P.face=lerp(1.12,.35,w.r);P.lean+=.05*w.r}
-  }},
-
- view(W){
-  const T=THREE,K=W.K,A=W.actor,V=()=>new T.Vector3(),stage=W.stage;
-  // ---- a second operator of light: every part melted into one mesh, first its depth, then its colour, so nothing inside shows through
-  const G=new GG.Actor(K),u={k:{value:0}},um={k:{value:0}},all=[];G.blob.visible=false;
-  const vs='attribute vec3 color;varying vec3 n,v,c;varying float y;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;c=color;y=(modelMatrix*vec4(position,1.)).y;gl_Position=projectionMatrix*p;}';
-  const fs='varying vec3 n,v,c;varying float y;uniform float k;void main(){float f=1.-abs(dot(normalize(n),normalize(v))),r=f*f,l=dot(c,vec3(.35,.5,.15)),s=sqrt(l);vec3 h=mix(vec3(s),c/(max(c.r,max(c.g,c.b))+.05)*s,.30)*vec3(.62,.86,1.12);float a=mix(.74,.50,smoothstep(.0,.25,s))+.34*r;a*=k*smoothstep(-.05,.55,y);gl_FragColor=vec4((h*.62+vec3(.05,.09,.15))*a+vec3(.34,.60,.95)*r*k*smoothstep(-.02,.45,y),a);}';
-  const mats=q=>[new T.ShaderMaterial({uniforms:q,vertexShader:vs,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',colorWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2}),new T.ShaderMaterial({uniforms:q,vertexShader:vs,fragmentShader:fs,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor})],body=mats(u),tool=mats(um);
-  const melt=(g,m)=>{const ms=g.children.filter(c=>c.isMesh);if(!ms.length)return;const gs=ms.map(k=>{k.updateMatrix();const q=k.geometry.index?k.geometry.toNonIndexed():k.geometry.clone();q.applyMatrix4(k.matrix);return [q,k]}),n=gs.reduce((a,[q])=>a+q.attributes.position.count,0),at=['position','normal','color'].map(()=>new Float32Array(n*3));let i=0;
-   for(const [q,k] of gs){const c=q.attributes.position.count*3;at[0].set(q.attributes.position.array,i);at[1].set(q.attributes.normal.array,i);if(q.attributes.color)at[2].set(q.attributes.color.array,i);else for(let j=0;j<c;j+=3)k.material.color.toArray(at[2],i+j);i+=c;g.remove(k)}
-   const geo=new T.BufferGeometry();['position','normal','color'].forEach((a,j)=>geo.setAttribute(a,new T.BufferAttribute(at[j],3)));for(const [j,mt] of m.entries()){const k=new T.Mesh(geo,mt);k.renderOrder=43+j;k.castShadow=k.receiveShadow=false;all.push(k);g.add(k)}};
-  {G.lamp.material.color.setRGB(1,1,1);const walk=(g,m)=>{for(const c of [...g.children])if(!c.isMesh)walk(c,m);melt(g,m)};for(const k in G.tool)if(k!=='mop')G.s.remove(G.tool[k]);G.s.remove(G.tool.mop);walk(G.g,body);G.s.add(G.tool.mop);walk(G.tool.mop,tool)}
-  // ---- its light on the floor and in the air
-  const glow=(w,h,c,o)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({uniforms:{k:{value:0}},transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec2 u;uniform float k;void main(){float r=max(0.,1.-length(u));gl_FragColor=vec4(${c}*r*r*k,0.);}`}));m.renderOrder=o;W.S.add(m);return m},pool=glow(3.4,1.5,'vec3(.10,.20,.34)',-39),halo=glow(2.6,3.4,'vec3(.05,.10,.19)',-38);pool.rotation.x=-PI/2;pool.position.y=.022;
-  const f={op:{x:0,y:0,z:0,dir:0,mode:'ghostly',v:0,carry:null,job:null,game:null,hold:null,stool:0,ph:0,st:0},state:'play',flame:0,elec:1,endT:0,ghost:null,F:[0,0,.6],U:[.1,1,.3]},P=W.puss,a=V(),b=V(),p0=V();let yaw=0,nod=0,wisp=0,k=0;
-  const clear=()=>{G.g.visible=pool.visible=halo.visible=false;u.k.value=um.k.value=0;delete A.slump;Object.assign(stage.fx,{flash:0,fade:0,tint:[1,1,1]})};clear();
-  const place=()=>{const q=f.endT,go=ease(q,Q.GO,Q.MOP),rise=ease(q,Q.RISE,Q.UP),x=LIE[0]+.30*rise,X=f.ghost.x-.80+.16*sin(max(0,q-Q.MOP)*.37);f.op.x=lerp(x,X,go)-HIP*abs(sin(G.p.rx));f.op.z=lerp(lerp(LIE[1],1.28,rise),min(1.18,f.ghost.z+.05),go)};
-  return {
-   G,
-   start(s){clear();A.slump=()=>{};f.ghost=s.ghost;f.endT=0;f.op.dir=G.dir=A.dir=-PI/2;yaw=P.yaw;nod=P.nod;wisp=k=0;G.X=A.X=null;G.p.rx=-PI/2;
-    // both lie there at once, no movement towards it
-    for(let i=0;i<40;i++){A.update(s,1/30,0);place();G.update(f,1/30,0)}},
-   stop:clear,
-   on(ev,s){if(ev.type==='ghostbang')for(let i=0;i<16;i++){W.dust([-2.6+rnd()*2.4,.2+rnd()*.8,1.1+rnd()*.4],1.1);if(i<7)W.smoke([-2.4+rnd()*1.8,.3+rnd(),1+rnd()*.3],1.1)}
-    if(ev.type==='ghostsigh'){G.head.localToWorld(p0.set(0,-.02,.18));for(let i=0;i<4;i++)W.fx.add({x:p0.x,y:p0.y,z:p0.z,vx:.35+.1*i,vy:-.12,vz:.3,drag:1.6,s0:.05,s1:.32,a:.22,c:[.42,.60,.85],life:.9+.2*i})}},
-   update(s,dt,t){
-    const q=f.endT=s.endT,still=!!stage.still,F=stage.fx;
-    if(still){F.flash=0;F.fade=.9*(1-ease(q,.2,1.4))}else F.flash=.82*Math.pow(1-clamp(q/.95),1.7);
-    const c=ease(q,.1,1.3);F.tint=[lerp(1,.88,c),lerp(1,.95,c),lerp(1,1.07,c)];
-    // the one who lies there
-    A.blob.position.set(LIE[0]+.35,.02,LIE[1]);A.blob.scale.x=1.7;A.blob.material.opacity=.8;
-    // the one who does not
-    k=ease(q,Q.RISE-.15,Q.RISE+.9);G.g.visible=pool.visible=halo.visible=k>.004;if(G.g.visible){
-     place();G.update(f,dt,t);G.blob.visible=false;const br=.94+.06*sin(t*1.7);u.k.value=k*br;pool.material.uniforms.k.value=k*br;halo.material.uniforms.k.value=k*br*.8;
-     const x=G.g.position.x+HIP*abs(sin(G.p.rx)),z=G.g.position.z;pool.position.x=x;pool.position.z=z;halo.position.set(x,G.p.ry+.75*S,z-.4);
-     const m=G.tool.mop;m.visible=q>Q.GO;um.k.value=ease(q,Q.GO,Q.GO+.5)*br;if(m.visible)G.aim(m,a.set(...f.F),b.copy(G.hand[1]));
-     if((wisp-=dt)<=0&&!still){wisp=.16+rnd()*.12;W.fx.add({x:x+(rnd()-.5)*.35,y:.12+rnd()*.35+max(0,G.p.ry-.1),z:z+(rnd()-.3)*.3,vy:-.05,vx:(rnd()-.5)*.15,drag:.4,s0:.10,s1:.34,a:.10*k,c:[.40,.58,.85],life:1.3})}}
-    // the cat sees it, of course
-    const gx=G.g.visible?G.g.position.x+HIP*abs(sin(G.p.rx)):LIE[0]+.6,Y=clamp(Math.atan2(gx-5.15,G.g.position.z||1)*.66,-1.2,.95);yaw=GG.damp(yaw,Y,2.6,dt);nod=GG.damp(nod,q>Q.RISE&&q<Q.UP?.22:.32,3,dt);P.watch=.5;P.h.rotation.y+=yaw-P.yaw;P.h.rotation.x+=nod-P.nod;
-   }};
- },
- sounds:{
-  ghostbang(a){a.thud(58,.7,.62,0,-2);a.hiss(.5,.34,900,0,-1.6,{f2:240});a.crackle(10,.10,-1.6)},
-  ghostbell(a){for(const [r,v,d] of [[1,.16,3.4],[2,.07,2.4],[2.4,.05,1.9],[3.01,.03,1.3],[.5,.09,3.8]])a.tone(146.8*r,d,v,'sine',146.8*r,0,-1)},
-  // a small choir far away: slightly untuned voices that come in one after another
-  ghostrise(a){const at=.02;[[220,0],[293.7,.25],[349.2,.5],[440,.9]].forEach(([f,d],i)=>{for(const e of [-1.6,1.4]){const t=a.go(.028,4.6,at+d);if(t===null)return;const c=a.c,o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=f+e*(1+.2*i);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.028,t+1.5);g.gain.linearRampToValueAtTime(.0001,t+4.5);o.connect(g);g.connect(a.mus);a.run(o,g,t,4.55)}})},
-  ghostsigh(a){a.sigh(.85,.10,-1.6);a.tone(330,.7,.018,'sine',247,.05,-1.6)},
-  ghostmop(a){a.bell(1174.7,1.1,.035,0,-1);a.whoosh(.5,.07,-1)},
-  ghostswab(a,e){a.hiss(.30,e.far?.035:.085,760,0,e.x,{f2:1100,att:.12})},
- },
-});
-})();
-</script>
 <script>// The picture: baked light plates mixed live, real 3D parts on top (hidden correctly by the baked depth), then a filmic finish.
 (()=>{const T=THREE,C=GG.CAM,dec='vec3 dec(vec3 c){return pow(c,vec3(2.2))*'+C.range.toFixed(1)+';}';
 const fsTri='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -4952,7 +4860,7 @@ function start(){const rota=save.get('rota',{n:0,last:{}});sim=new GG.Sim({shift
 const DONE='<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/>';
 function title(){mode='title';ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p><button data-go="start">Start</button>${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
 function end(){save.set('since',Math.min(600,Math.round(sim.t-sim.served)));const old=save.get('best',0),rec=sim.mugs>old,E=GG.endings[sim.ending]||{},ends=save.get('ends',{}),fresh=!!(E.name&&!ends[E.name]);if(rec)save.set('best',sim.mugs);if(E.name){ends[E.name]=(ends[E.name]||0)+1;save.set('ends',ends)}const line=typeof E.line==='function'?E.line(sim):E.line;
- ui.card(`<div><h1>${E.title||'Lights out'}</h1><p>${line||''}</p><p class="big" aria-label="Score ${sim.mugs}"><svg viewBox="0 0 24 24">${DONE}</svg><b>${sim.mugs}</b><small>${rec?'Your best shift':'Best '+old}<br>Lasted ${GG.mmss(sim.t)}</small></p>${ui.book(ends,sim.ending,false,fresh)}<button data-go="start">Try again</button></div>`,aside,true)}
+ ui.card(`<div><h1>${E.title||'Lights out'}</h1><p>${line||''}</p><p class="big" aria-label="Score ${sim.mugs}"><svg viewBox="0 0 24 24">${DONE}</svg><b>${sim.mugs}</b><small>${rec?'Your best shift':'Best '+old}<br>Lasted ${GG.mmss(sim.t)}</small></p>${ui.book(ends,sim.ending,false,fresh)}<button data-go="start">${sim.ending==='cat'?'Play again':'Try again'}</button></div>`,aside,true)}
 // The card stands on the side where the point of the scene is not: the operator, or what the ending gives as point(sim).
 let aside='left',skipAt=0;const point=()=>{const E=sim.state==='lost'&&GG.endings[sim.ending];return (E&&E.point&&E.point(sim))||[sim.op.x,1.2,sim.op.z]};
 // Chosen when the scene starts, and again just before the card comes: the operator may have run to the other side.
