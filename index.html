@@ -271,7 +271,7 @@ GG.fixtures={
 (function(root){
 const GG=root.GG=root.GG||{};
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
-const ROUND=120,SERVICE=360,HOME=300;            // seconds: a new list of jobs, the burner is cleaned out, time to go home
+const ROUND=120,SERVICE=180,HOME=300;            // seconds: a new list of jobs, the burner is cleaned out, time to go home
 const XMIN=-6.4,XMAX=5.8;                        // where the operator can walk
 // The walkway: in front of the desk and burner on the left, closer to the machine on the right.
 const walkZ=x=>x<-1.35?1.52:x>-.7?1.16:lerp(1.52,1.16,(x+1.35)/.65);
@@ -351,7 +351,7 @@ class Sim{
  
   this.valve={gen:0,byp:1,want:null,moving:0};this.genHot=0;     // 0 closed .. 1 open
   // list: the jobs that take turns in this round, see GG.draw; todo: those that still have to start.
-  this.round=round;this.last=last;this.news=0;this.look=0;this.wear={ash:1,demi:1,oil:1};this.draw(GG.BUDGET-GG.COST.start-GG.COST.valve);
+  this.round=round;this.last=last;this.news=0;this.look=0;this.wear={ash:1,demi:1,oil:1};this.draw(GG.BUDGET-GG.COST.start);
   if(shift){const when=()=>ROUND*lerp(.14,.5,this.rnd());for(const k of GG.WEAR)this.wear[k]=this.listed(k)?1:.5;this.fuel=lerp(.5,.72,this.rnd());this.ash=this.listed('ash')?Math.max(0,.72-.0068*diff*when()):0;this.water=this.listed('demi')?Math.min(1,.36+.0056*when()):1}
   this.done={};this.slips=0;this.petCat=-99;this.uid=1;this.next=12;this.free=0;this.mayShow={};this.shown={};
   this.op={x:-.2,y:0,z:1.16,dir:0,mode:'idle',v:0,carry:null,job:null,step:0,st:0,game:null,hold:null,slipCd:0,stool:0,q:null,ph:0};
@@ -471,7 +471,7 @@ class Sim{
   for(const n of this.todo)if(w(n)>0&&this.trigger(n)){this.book(n);return}
   // everything on the list has come: something again, as long as there is work left in the budget
   if(this.todo.length||this.spare<5)return;
-  const c=[...this.list,'valve'].map(n=>[n,(GG.COST[n]||5)<=this.spare?w(n):0]);let r=this.rnd()*c.reduce((a,b)=>a+b[1],0);
+  const c=this.list.map(n=>[n,(GG.COST[n]||5)<=this.spare?w(n):0]);let r=this.rnd()*c.reduce((a,b)=>a+b[1],0);
   for(const [n,v] of c){r-=v;if(r<=0&&v>0){if(this.trigger(n)){this.spare-=GG.COST[n]||5;this.book(n)}return}}
  }
  operator(dt){
@@ -498,9 +498,9 @@ class Sim{
 }
 // How fast everything wears and grows, compared with a quiet machine. It stays like this for the whole shift.
 GG.DIFF=1.15;
-// The jobs that take turns. Lighting, pellets and the valves are always there, mopping follows from the rest.
+// The jobs that take turns. Lighting and pellets are always there, mopping follows from the rest.
 // WEAR ones come by themselves when something runs out, so for those the list decides how full it is at the start.
-GG.ROTA=['ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
+GG.ROTA=['valve','ash','demi','oil','leak','fire','board','runaway','pump','swapvalve'];
 GG.WEAR=['ash','demi','oil'];
 // Seconds an ordinary player needs for a job: seeing the pin, walking, climbing, working.
 GG.COST={start:9,feed:10,ash:12,demi:11,oil:9,valve:5,leak:5,mop:5,fire:8,board:12,runaway:12,pump:17,swapvalve:20};
@@ -511,7 +511,7 @@ GG.BUDGET=ROUND*.882-GG.COST.feed;
 GG.draw=(rnd,left,ages={})=>GG.ROTA.map(k=>[k,(ages[k]??99)+rnd()*.99]).sort((a,b)=>b[1]-a[1]).map(a=>a[0]).filter(k=>GG.COST[k]<=left&&(left-=GG.COST[k],true));
 // The clocks, in seconds. LIMIT: from the moment the pin appears until somebody has to be at work on it. WORK: a long job, from the
 // first hand on it until it has to be done. BACK: what is left at least after leaving a job, or after work that held the clocks back.
-GG.LIMIT={start:40,feed:36,ash:26,demi:34,oil:32,leak:26,mop:30,valve:18,fire:20,board:22,runaway:21,pump:25,swapvalve:25,service:40};
+GG.LIMIT={start:40,feed:36,ash:26,demi:34,oil:32,leak:26,mop:30,valve:25,fire:20,board:22,runaway:21,pump:25,swapvalve:25,service:40};
 GG.WORK={board:25,runaway:32,pump:40,swapvalve:45,service:60};
 GG.BACK=6;
 GG.FOCUS=.25;                                    // speed of everything else during fine work
@@ -697,12 +697,15 @@ GG.task('start',{
  sounds:{
   fanon(a){a.click(.3);a.motor(2.2,BX);a.hiss(2.6,.09,520,.15,BX)},
   rundown(a){a.click(.3);a.tone(120,3.4,.05,'triangle',38,.05,BX);a.hiss(3.2,.08,380,.1,BX)},
-  stopped(a){a.thud(58,.25,.22,0,BX)},
-  scratch(a){a.hiss(.07,.22,4200)},
+  stopped(a){a.thud(58,.25,.26,0,BX);a.clang(.06,220,BX)},
+  // out of pellets: the fire dies
+  out(a){a.sigh(1.6,.08,BX);a.thud(70,.3,.28,.1,BX)},
+  act(a,e){if(e.k==='startdoor'){a.click(.25,0,BX);a.creak(.3,.16,BX);a.thud(240,.07,.22,.32,BX)}if(e.k==='startback'){a.thud(200,.08,.26,0,BX);a.click(.2,.05,BX)}},
+  scratch(a){a.hiss(.07,.3,3600)},
   struck(a){a.hiss(.12,.34,4600);a.hiss(.55,.26,1500,.06);a.crackle(4,.12)},
-  caught(a){a.hiss(.5,.12,420,0,BX);a.crackle(9,.2,BX)},
-  whoomp(a){a.thud(46,.8,.75,0,BX);a.hiss(1.5,.42,300,.02,BX);a.crackle(12,.2,BX);a.tone(196,1.6,.045,'triangle',196,.25,BX);a.tone(294,1.8,.045,'triangle',294,.42,BX)},
-  ouch(a){a.sizzle(.3,.16);a.tone(420,.16,.06,'triangle',260,.03)},
+  caught(a){a.hiss(.5,.12,420,0,BX);a.crackle(12,.28,BX)},
+  whoomp(a){a.thud(46,.8,.75,0,BX);a.hiss(1.5,.42,300,.02,BX);a.crackle(12,.2,BX);a.felt(146.8,1.8,.07,.25,BX);a.felt(220,1.8,.06,.37,BX);a.felt(293.7,2,.055,.49,BX)},
+  ouch(a){a.sizzle(.3,.2);a.hiss(.22,.2,900,.05,undefined,{f2:1700,att:.05,q:1.4})},
  },
 });
 })();
@@ -732,7 +735,7 @@ GG.task('feed',{
  init(s){s.feed={over:null}},
  update(s,dt){
   // once a pin shows, what is left runs out while its ring does (the same for ash, water and oil)
-  if(s.elec&&s.fuel>0){const f=max(0,s.fuel-.0068*(s.fuel<.36?1.7:1)*s.diff*dt);s.fuel=s.fuel>=.36&&f<.36&&!s.turn('feed')?s.fuel:f}
+  if(s.elec&&s.fuel>0){const f=max(0,s.fuel-.0043*(s.fuel<.36?2.6:1)*s.diff*dt);s.fuel=s.fuel>=.36&&f<.36&&!s.turn('feed')?s.fuel:f}
   // an overflow keeps landing for a moment, also when the operator has already left
   const v=s.feed.over;if(v){v.wait-=dt;if(v.wait<0){const a=min(v.left,dt*.95);v.left-=a;v.d.size=min(1,v.d.size+a)}if(v.left<=0||!s.puddles.includes(v.d))s.feed.over=null}
  },
@@ -882,10 +885,12 @@ GG.task('feed',{
    }};
  },
  sounds:{
-  act(a,e){if(e.k==='lift')a.thud(140,.12,.3)},
+  act(a,e){if(e.k==='lift'){a.thud(140,.12,.3);a.hiss(.16,.12,1400,.02)}},
+  // the last pellets run down a hollow hopper
+  newpin(a,x){for(let i=0;i<7;i++)a.hiss(.025,.15-.012*i,1700+Math.random()*900,i*.06+Math.random()*.03,x,{q:2});a.thud(210,.12,.15,.36,x)},
   tear(a){a.rip()},
-  pour(a,e){a.rattle(.05+.08*e.flow)},
-  bagout(a){a.hiss(.22,.12,1500)},
+  pour(a,e){a.rattle(.08+.12*e.flow)},
+  bagout(a){a.hiss(.22,.2,1500);a.hiss(.1,.12,2600,.1)},
   overflow(a){for(let i=0;i<9;i++)a.hiss(.05,.2,2000+i*130,i*.09);a.thud(120,.1,.2,.5)},
   drop(a,e){if(e.k==='bag')a.thud(85,.2,.4,.12)},
  },
@@ -1035,10 +1040,12 @@ GG.task('ash',{
   };
  },
  sounds:{
-  ashtug(a,e){a.hiss(.09,.1+.12*e.v,520);a.thud(150,.07,.12+.14*e.v);if(e.v<.5)a.squeak(.25,.05)},ashtip(a){a.hiss(.5,.3,800);a.thud(210,.08,.22,.18);a.thud(200,.08,.18,.36)},ashloose(a){a.scrape();a.thud(95,.16,.4,.1)},
+  ashtug(a,e){a.hiss(.09,.1+.12*e.v,520);a.thud(150,.07,.14+.14*e.v);a.creak(.22,.12+.1*e.v)},ashtip(a){a.hiss(.5,.3,800);a.thud(210,.08,.22,.18);a.thud(200,.08,.18,.36)},ashloose(a){a.scrape();a.thud(95,.16,.4,.1)},
   act(a,e){if(e.k==='heave')a.thud(170,.08,.15);if(e.k==='shove'){a.hiss(1.1,.13,620);a.hiss(.7,.1,430,.2)}},
-  tickle(a){a.tone(520,.3,.06,'sine',780);a.tone(620,.3,.05,'sine',900,.28)},inhale(a){a.hiss(.28,.3,1500)},sniff(a){a.hiss(.14,.2,2600);a.hiss(.3,.16,900,.16)},
-  achoo(a,e){a.hiss(.4,.6,1300);a.thud(170,.16,.45);if(e.load)a.thud(230,.14,.35,.32)},clonk(a){a.thud(190,.1,.4);a.tone(640,.18,.06,'triangle',600)},
+  tickle(a){for(let i=0;i<3;i++)a.hiss(.16+.05*i,.13+.05*i,1300+350*i,i*.27,undefined,{f2:2100+500*i,att:.08,q:1.5})},inhale(a){a.hiss(.28,.3,1500)},sniff(a){a.hiss(.14,.2,2600);a.hiss(.3,.16,900,.16)},
+  achoo(a,e){a.hiss(.4,.6,1300);a.thud(170,.16,.45);if(e.load)a.thud(230,.14,.35,.32)},clonk(a){a.thud(190,.1,.4);a.tone(640,.18,.05,'triangle',632)},
+  // the full box groans on its rails
+  newpin(a,x){a.creak(.35,.13,x,430);a.thud(170,.08,.13,.3,x)},
  },
 });
 })();
@@ -1217,7 +1224,7 @@ GG.task('mop',{
    on(e,s){if(e.type==='slip')drops(s.op.x,.06,s.op.z,9,.9);if(e.type==='swish')drops(e.x,.05,e.z,2+Math.round(Math.min(9,e.v)*.8),.4+.05*Math.min(9,e.v),color[e.kind])},
   };
  },
- sounds:{slip(a){a.hiss(.16,.22,2400);a.tone(520,.26,.08,'sine',1050);a.thud(78,.26,.6,.33);a.thud(150,.1,.25,.37)},spill(a,e){if(e.kind==='pellets')for(let i=0;i<9;i++)a.hiss(.03,.16,1800+i*170,i*.035);else if(e.kind==='foam')a.hiss(.3,.14,3200);else a.thud(110,.15,.3)},swish(a,e){const v=Math.min(1,e.v/7);if(e.kind==='pellets'){for(let i=0;i<4;i++)a.hiss(.03,.09+.05*v,1700+i*240,i*.03)}else a.hiss(.2-.06*v,.08+.09*v,e.kind==='foam'?1900:e.kind==='ash'?520:820);if(v>.95&&e.kind==='water')a.splash(.1)},fixed(a,e){if(e.k==='mop')a.tone(1568,.5,.035,'sine',2093,.12)}},
+ sounds:{slip(a){a.squeak(.2,.10,undefined,880,1050);a.hiss(.18,.2,2000);a.whoosh(.3,.14);a.thud(78,.26,.55,.33);a.thud(150,.1,.25,.37)},spill(a,e){if(e.kind==='pellets')for(let i=0;i<9;i++)a.hiss(.03,.16,1800+i*170,i*.035);else if(e.kind==='foam')a.hiss(.3,.14,3200);else{a.thud(110,.15,.26);a.hiss(.3,.18,700,.02,undefined,{f2:380})}},swish(a,e){const v=Math.min(1,e.v/7);if(e.kind==='pellets'){for(let i=0;i<4;i++)a.hiss(.03,.09+.05*v,1700+i*240,i*.03)}else a.hiss(.22-.06*v,.13+.12*v,e.kind==='foam'?1900:e.kind==='ash'?520:820);if(v>.95&&e.kind==='water')a.splash(.1)}},
 });
 // The mop handle, both in the figure's own space (f, u) and in the room (F, U); 1.32 is the scale of the figure.
 GG.mopPole=(o,g)=>{const K=1.32,LEN=1.22,c=Math.cos(o.dir),n=Math.sin(o.dir),dx=(g.fx-o.x)/K,dz=(g.fz-o.z)/K,dip=Math.max(0,1-g.t/.18)*.34,f=[dx*c-dz*n,.05+dip,dx*n+dz*c],ux=.17-f[0]*.25,uz=.26,h=Math.hypot(ux-f[0],uz-f[2]),u=[ux,f[1]+Math.sqrt(Math.max(.4,LEN*LEN-h*h)),uz],w=p=>[o.x+(p[0]*c+p[2]*n)*K,p[1]*K,o.z+(-p[0]*n+p[2]*c)*K];return {f,u,F:w([f[0],.0+dip,f[2]]),U:w(u)}};
@@ -1369,13 +1376,14 @@ GG.task('demi',{
  },
  sounds:{
   act(a,e){if(e.k==='demilift'){a.thud(95,.12,.25,0,2.7);a.gurgle(.4,.05,2.7)}if(e.k==='demistep'){a.thud(170,.07,.22,0,1);a.thud(140,.08,.2,.12,1)}if(e.k==='demicap'||e.k==='demiclose'){a.squeak(.22,.035,1.4);a.thud(520,.04,.1,.1,1.4)}},
-  demiflow(a,e){const f=e.f||.3;a.gurgle(.3,.05+.08*f,1.4);a.hiss(.24,.05+.09*f,1250,0,1.4)},
+  demiflow(a,e){const f=e.f||.3;a.hiss(.34,.10+.14*f,700+300*f,0,1.4,{att:.09,q:.8});a.tone(150+60*f+Math.random()*30,.16,.05*f,'sine',190+60*f,.03,1.4)},
   demiglug(a){a.tone(150,.13,.26,'sine',84,0,1.4);a.tone(190,.1,.18,'sine',105,.11,1.4);a.splash(.16,1.4)},
   demiover(a){a.splash(.32,1.4)},
   // an empty can sounds hollow, a full one does not
   demiout(a,e){if(e.keep){a.thud(90,.14,.32,.6,1.4);return}for(const [t,v] of [[.6,.3],[.78,.16],[.88,.08]]){a.tone(212,.2,v*.7,'triangle',188,t,1.8);a.tone(520,.07,v*.35,'sine',470,t,1.8);a.thud(150,.07,v,t,1.8)}},
-  demisuck(a){a.rattle(.22,0);a.gurgle(.5,.10,0);a.tone(92,.3,.07,'sawtooth',70,0,0)},
-  demirow(a){a.thud(120,.06,.08,0,2.7)},
+  demisuck(a){a.rattle(.25,0);a.gurgle(.5,.13,0);a.hiss(.3,.14,1100,.05,0,{f2:600,q:1.4});a.tone(92,.3,.05,'sawtooth',70,0,0)},
+  demirow(a){a.thud(150,.07,.12,0,2.7)},
+  newpin(a,x){a.gurgle(.55,.08,x)},
  },
 });
 })();
@@ -1411,7 +1419,7 @@ GG.task('leak',{
  iconSteam:'<path d="M7 20c-2-3 2-5 0-8s2-5 0-8M12 20c-2-3 2-5 0-8s2-5 0-8M17 20c-2-3 2-5 0-8s2-5 0-8"/>',
  WRAPS:3,PULL:.17,                             // turns for steam; how far the finger slides for water (picture heights)
  init(s){s.leaks=[];s.taped={}},                // taped: per spot how often, and when the last time
- weight:()=>.5,
+ weight:()=>.12,
  trigger(s,{id,kind}={}){
   const free=GG.LEAKS.filter(l=>!s.leaks.some(a=>a.id===l.id)&&(!kind||l.kind===kind)&&(id===undefined||l.id===id));if(!free.length)return false;
   // fresh tape holds for a while; after that an old spot is as likely as a new one
@@ -1534,24 +1542,26 @@ GG.task('leak',{
      fx.add({x:p[0]+w*.07,y:p[1]+q(.03)+(side?.05:0),z:p[2],vx:side?w*2.1*v+q(.25):j[0]*v+f+q(.14),vy:side?up*v+q(.3):j[1]*v*1.6+q(.16)+.3-Math.abs(f)*.5,vz:j[2]*v*(side?.5:.78)+q(.12),g:9.8,s0:(side?.095:.075)+rnd()*.03,s1:.085,k:1,c:drop,life:2,floor:.03,hit:rnd()<.3?splash:null});
      if(rnd()<.16)fx.add({x:p[0],y:p[1],z:p[2]+.05,vx:j[0]*v+q(.8),vy:.5+q(.6),vz:v*.5,drag:1.5,g:1.2,s0:.08,s1:.5,a:.1*sp,c:mist,life:.8})}}
  },
- sounds:{leak(a,e){if(e.kind==='steam'){a.hiss(.7,.3,3400);a.hiss(.25,.25,5200)}else{a.tone(620,.12,.06,'sine',1150);a.hiss(.35,.18,1100,.05)}},drip(a){a.tone(900,.07,.035,'sine',1500)},
+ sounds:{leak(a,e){if(e.kind==='steam'){a.hiss(.7,.3,3400);a.hiss(.25,.25,5200)}else{a.pop(.2);a.splash(.26);a.hiss(.7,.18,1000,.05,undefined,{f2:700})}},
   act(a,e){if(e.k==='stool'){a.thud(260,.07,.2);a.thud(190,.08,.22,.11)}if(e.k==='hop')a.thud(150,.05,.13);if(e.k==='pat')a.thud(230,.05,.12)},
-  tape(a){a.rip();a.thud(240,.05,.14,.16)},tapepull(a){a.hiss(.07,.12,2100);a.hiss(.06,.09,2900,.05)},cover(a){a.thud(170,.08,.2);a.hiss(.2,.1,900)},stick(a){a.rip();a.thud(210,.08,.22,.12)},vent(a){a.hiss(1.4,.7,2400)}},
+  tape(a){a.rip();a.thud(240,.05,.14,.16)},tapepull(a){a.hiss(.07,.17,2100);a.hiss(.06,.13,2900,.05)},cover(a){a.thud(170,.08,.2);a.hiss(.2,.1,900)},stick(a){a.rip();a.thud(210,.08,.22,.12)},vent(a){a.pop(.3);a.hiss(1.3,.42,2600,.01,undefined,{f2:1500});a.hiss(1,.22,700,.02)}},
 });
 </script>
 <script>// Bypass and generator valve, worked from the control desk with one lever: generator, both shut, bypass.
 // Real rule from the controller: never both open. Off one end the first valve shuts, and the lever has to rest in the
 // middle until it is seated (the lamp stops blinking). Pushing on too early bangs the steam against a moving valve.
 GG.task('valve',{
- icon:'<path d="M3 9v8l9-4zM21 9v8l-9-4z"/><path d="M12 13V6M8 6h8"/>',
- STAND:[-3.70,1.40],FACE:2.2,HOT:19,         // left of the desk, so the lever stays in sight
+ icon:'<rect x="4" y="17" width="16" height="4.500" rx="2.200"/><path d="M12 17 7.700 9.200"/><circle cx="6.500" cy="7" r="2.500"/><path d="M11.500 5.600A11.400 11.400 0 0 1 20 9M20 4.700V9h-4.300"/>',      // a lever thrown over
+ STAND:[-3.70,1.40],FACE:2.2,HOT:26,         // left of the desk, so the lever stays in sight
  STEP:.135,                                     // from one place of the lever to the next, in picture heights
  init(s){s.genCool=0;s.valveAuto=0;s.rattle=0},
- alarm:s=>s.genHot>9,
- weight:s=>s.valve.gen>.9&&!s.genHot?.2:0,
+ alarm:s=>s.genHot>13,
+ weight:s=>s.valve.gen>.9&&!s.genHot?.12:0,
  trigger(s){if(s.valve.gen<=.9||s.genHot>0||!s.elec||s.valve.moving)return false;s.genHot=.01;s.emit('genhot')},
  shut:s=>s.valve.gen<=0&&s.valve.byp<=0&&!s.valve.moving,
  idle(s){return s.elec&&!s.valveAuto&&!s.valve.moving&&(this.shut(s)||(!s.genHot&&s.genCool<=0&&s.heat>=1&&s.valve.gen<.5))},
+ // The only job here is a hot generator. After it, after lighting, a repair or a power failure the machine puts the generator on by itself.
+ back(s){return !GG.swap.busy(s)&&!(s.op.job&&s.op.job.id==='valve')&&this.idle(s)},
  send(s,k,open){const v=s.valve;v.want=[k,open];v.moving=1;s.emit('valve',{k,open})},
  // where the lever belongs: -1 generator, 0 both shut, 1 bypass
  lever(s){const v=s.valve,m=v.moving;return m&&!v.want[1]?0:(m?v.want[0]==='gen':v.gen>.3)?-1:m||v.byp>.3?1:0},
@@ -1562,10 +1572,10 @@ GG.task('valve',{
   // without power a spring opens the bypass, so steam is never locked in
   if(!s.elec&&this.shut(s))s.valveAuto=1;
   if(s.valveAuto&&!v.moving){if(v.gen>0)this.send(s,'gen',0);else if(v.byp<1)this.send(s,'byp',1);else s.valveAuto=0}
+  if(this.back(s)){if(v.byp>0)this.send(s,'byp',0);else this.send(s,'gen',1)}
   if(s.genCool>0)s.genCool=Math.max(0,s.genCool-dt)},
- // a hot generator, or steam that cannot go anywhere; a machine on the bypass only makes nothing
- end:'rocket',limit(s){return s.genHot>0||this.shut(s)?GG.LIMIT.valve:0},
- needs(s,put){if(!s.elec||s.valveAuto)return;const j=s.op.job&&s.op.job.id==='valve';if(s.genHot>0)put('valve',[1.35,4.62,.3]);else if(this.idle(s)||j)put('valve',[.2,3.85,.2])},
+ end:'rocket',limit:s=>s.genHot>0?GG.LIMIT.valve:0,
+ needs(s,put){if(!s.elec||s.valveAuto)return;const j=s.op.job&&s.op.job.id==='valve';if(s.genHot>0||j)put('valve',this.knob(-this.THROW,.225))},      // over the generator end of the lever, clear of the stem of an overheating pin; the generator shows by itself that it is the hot one
  plan(s){return s.elec&&!s.valveAuto?[{go:this.STAND,face:this.FACE},{game:'valve'}]:null},
  games:{valve:{
   // the valve that moves now, or the one the next step is for
@@ -1672,7 +1682,7 @@ GG.task('valve',{
     if(e.type==='seated'&&e.open)for(let i=0;i<4;i++)W.steam([e.k==='gen'?.2:.93,e.k==='gen'?3.42:4.42,.1],[q()*.5,.7,.3],.28);
    }};
  },
- sounds:{valve(a){a.thud(420,.04,.16);a.motor()},seated(a,e){a.thud(e.open?170:230,.09,.32);if(e.open)a.hiss(.5,.14,1500,.05)},hammer(a){a.thud(58,.38,.8);a.thud(230,.12,.45);a.thud(150,.1,.3,.13);a.thud(120,.09,.18,.25)},trip(a){a.thud(70,.4,.7);a.hiss(.7,.35,1100)},genhot(a){a.tone(880,.12,.07,'square');a.tone(880,.12,.07,'square',880,.2)},genrattle(a,e){a.thud(300+Math.random()*90,.03,.06+.12*e.v)}},
+ sounds:{valve(a,e){a.click(.35);a.thud(420,.04,.2,.02);a.exhaust(.62,.22,undefined,.05);a.tone(146.8,.8,.05,'triangle',e.open?220:110,.06);a.hiss(.7,.10,600,.1,undefined,{f2:e.open?1100:320,att:.2})},seated(a,e){a.thud(e.open?170:210,.10,.36);a.clang(.07,e.open?330:290);a.exhaust(e.open?.3:.45,.15,undefined,.04);if(e.open)a.whoosh(.7,.24)},hammer(a){a.thud(58,.38,.8);a.thud(230,.12,.45);a.thud(150,.1,.3,.13);a.thud(120,.09,.18,.25)},newpin(a,x){if(a.s&&a.s.genHot>0)return;a.click(.25,0,x);a.thud(300,.06,.16,.06,x)},genhot(a){a.tone(100,.9,.12,'sawtooth',112);a.tone(400,.9,.06,'triangle',448);a.squeak(.5,.06,1.3,840,1000);a.click(.3,.02)},genrattle(a,e){a.thud(300+Math.random()*90,.03,.06+.12*e.v)}},
 });
 </script>
 <script>// Fires: they start as a bit of smoke, grow, spread, and take something with them when ignored.
@@ -1869,7 +1879,7 @@ GG.task('fire',{urgent:true,
     if(e.type==='fireout'){const p=GG.FIRES[e.i].p;for(let i=0;i<26;i++){const a=rnd()*TAU,v=.6+rnd()*1.6;white(p[0]+cos(a)*.15,p[1]+.1,p[2]+sin(a)*.1,cos(a)*v,.5+rnd()*1.6,sin(a)*v*.6+.2,.95+rnd()*.7,.7,1.1+rnd()*.9,.05)}}
     if(e.type==='burntdown'){const p=GG.FIRES[e.i].p;for(let i=0;i<40;i++)ember(p,1.3)}}};
  },
- sounds:{seam(a,e){a.hiss(.35,.05+.08*e.k,480,0,-1.6)},fire(a){a.hiss(.5,.18,500);a.thud(95,.2,.22)},spray(a,e){a.hiss(.24,.3,e.ok?1500:2900)},fireout(a){a.hiss(.9,.32,1100)},burntdown(a){a.thud(75,.4,.6);a.hiss(.5,.4,650)},extdown(a){a.thud(190,.09,.3)},act(a,e){if(e.k==='unhook'||e.k==='grab')a.thud(260,.07,.25);if(e.k==='pin')a.tone(2100,.09,.05,'triangle',2600)}},
+ sounds:{seam(a,e){a.hiss(.35,.05+.08*e.k,480,0,-1.6)},fire(a){a.whoosh(.55,.3);a.thud(95,.2,.2);a.crackle(12,.3)},spray(a,e){a.hiss(.24,.3,e.ok?1500:2900)},fireout(a){a.hiss(.9,.32,1100)},burntdown(a){a.thud(75,.4,.55);a.hiss(.6,.4,650);a.crackle(14,.25)},extdown(a){a.thud(190,.09,.3)},act(a,e){if(e.k==='unhook'||e.k==='grab')a.thud(260,.07,.25);if(e.k==='pin'){a.click(.25);a.tone(2349,.12,.05,'triangle',2330,.02)}}},
 });
 </script>
 <script>// The circuit board fails and the lights go out. Three joints to solder: hold for heat, let go when the drop is right.
@@ -1983,10 +1993,12 @@ GG.task('board',{focus:true,
     if(e.type==='updback')kp=1;if(e.type==='power'){if(e.on){kp=1;seq=-.75}else seq=99}}};
  },
  sounds:{
-  power(a,e){if(e.on){a.thud(160,.15,.4);a.tone(330,.5,.12,'sine',660);for(let i=0;i<6;i++)a.tone(1200+i*70,.03,.035,'square',1200,.85+i*.17)}else{a.thud(70,.3,.7);a.tone(400,.7,.14,'sawtooth',50)}},
+  power(a,e){if(e.on){// the main switch, everything winds up again, and the relays come in one by one
+   a.thud(160,.15,.42);a.click(.3);a.tone(110,1.1,.08,'triangle',146.8,.05);a.tone(440,1,.035,'triangle',587.3,.05);[.55,.74,.86,1.12].forEach((t,i)=>a.click(.16-.02*i,t,-2+i));a.felt(1174.7,.5,.03,1.15)}
+   else{a.thud(70,.3,.62);a.click(.35);a.tone(293.7,1.2,.07,'triangle',60,.02);a.tone(110,.9,.10,'sawtooth',40,.02);a.hiss(.9,.10,900,.05,undefined,{f2:200})}},
   heat(a){a.hiss(.5,.16,5200);a.hiss(.9,.07,3000,.12)},
-  joint(a,e){if(e.ok){a.tone(980,.12,.1,'sine');a.tone(1470,.2,.08,'sine',1470,.08)}else if(e.hot){a.hiss(.35,.4,900);a.thud(140,.08,.25)}else a.tone(330,.14,.09,'triangle',250)},
-  boot(a){a.tone(700,.06,.06,'square');a.tone(1050,.08,.05,'square',1050,.09)},lamp(a,e){a.tone(620+e.i*45,.04,.05,'triangle')},stuck(a){a.tone(300,.22,.08,'triangle',210)},updback(a){a.thud(260,.05,.25);a.tone(420,.3,.09,'triangle',190)},
+  joint(a,e){if(e.ok){a.felt(880,.16,.07);a.felt(1174.7,.3,.065,.09)}else if(e.hot){a.hiss(.35,.4,900);a.thud(140,.08,.25)}else{a.click(.2);a.tone(392,.16,.09,'triangle',370)}},
+  boot(a){a.click(.16);a.felt(587.3,.12,.05,.02);a.felt(880,.16,.045,.11)},lamp(a,e){a.felt([587.3,659.3,740,880,987.8,1174.7,1318.5,1480,1760,1975.5][e.i]||1174.7,.09,.05)},stuck(a,e){if(e.v===undefined){a.felt(440,.2,.06);a.felt(415.3,.3,.06,.16)}},updback(a){a.thud(260,.05,.25);a.felt(440,.18,.06,.03);a.felt(293.7,.3,.07,.15)},
  },
 });
 </script>
@@ -2114,14 +2126,13 @@ GG.task('runaway',{urgent:true,
    }};
  },
  sounds:{
-  runaway(a){a.thud(75,.4,.5);a.scrape();a.tone(620,.16,.09,'square');a.tone(620,.16,.09,'square',620,.26);a.tone(620,.16,.09,'square',620,.52)},
-  roar(a,e){a.hiss(.75,(e.cut?.1:.16)+.2*e.k,240+220*e.k);if(e.k>.35)a.thud(48+20*e.k,.2,.12+.14*e.k)},
+  runaway(a){a.thud(75,.4,.5,0,-1.6);a.creak(.5,.24,-1.6);a.whoosh(1.1,.32,-1.6);[0,.24,.48].forEach((t,i)=>{a.tone(233.1,.22,.10,'triangle',220,.35+t,3.3);a.tone(932.3,.16,.05,'sine',880,.35+t,3.3);a.thud(150,.09,.2,.35+t,3.3)})},
+  roar(a,e){a.hiss(.75,(e.cut?.1:.16)+.2*e.k,300+260*e.k);if(e.k>.2)a.gurgle(.4,.05+.12*e.k,3.3);if(e.k>.35)a.thud(48+20*e.k,.2,.12+.14*e.k)},
   relief(a,e){a.hiss(.28,.14+.12*e.k,3000)},
-  estop(a){a.thud(190,.09,.7);a.thud(80,.25,.5,.03);a.tone(300,.8,.08,'sawtooth',60,.05)},
-  coolwheel(a,e){a.squeak(.12,.05);a.hiss(.3,.05+.1*e.c,1500)},coolstop(a){a.thud(210,.06,.22)},
-  shock(a){a.tone(210,.5,.14,'sawtooth',120);a.tone(330,.35,.08,'triangle',180,.12);a.thud(65,.3,.6,.1)},
-  cooled(a){a.hiss(2.6,.32,1700);a.hiss(1.8,.2,800,.2);a.tone(392,1.2,.06,'triangle',392,.5);a.tone(523,1.4,.06,'triangle',523,.75)},
-  bang(a){a.thud(42,.9,1);a.hiss(1.1,.8,420);a.hiss(.5,.5,1600,.05);a.thud(120,.2,.6,.12)},
+  estop(a){a.thud(190,.09,.7);a.thud(80,.25,.5,.03);a.tone(293.7,.8,.07,'triangle',73.4,.05)},
+  coolwheel(a,e){a.squeak(.14,.07,undefined,560,640);a.hiss(.3,.08+.14*e.c,1500)},coolstop(a){a.thud(210,.06,.22)},
+  shock(a){a.clang(.4,196,3.3);a.creak(.5,.25,3.3,300);a.thud(65,.3,.5,.1)},
+  cooled(a){a.hiss(2.4,.24,1700,0,undefined,{f2:900});a.hiss(1.8,.16,700,.2)},
  },
 });
 })();
@@ -2259,18 +2270,18 @@ GG.task('oil',{
   // metal on dry metal: a chirp at first, a long rising howl at the end
   oilsqueal(a,e){const v=e.v??.5,f=1050+420*v+Math.random()*90,D=.16+.5*v,k=.03+.11*v;a.tone(f,D,k,'triangle',f*(1.12+.2*v));a.tone(f*1.51,D*.8,k*.45,'triangle',f*1.78,.02);a.hiss(D,k*.8,2900,0,undefined,{q:2.2});if(v>.45)a.tone(148+60*v,D,.07*v,'sawtooth',172+80*v)},
   oilon(a){a.click(.3);a.tone(1650,.08,.06,'triangle',1500,.02);a.thud(420,.04,.14)},
-  oillever(a,e){a.tick(.05);a.thud(300,.03,.07)},
+  oillever(a,e){a.click(.14);a.thud(300,.03,.12)},
   // a wet click; the last strokes are lower and groan
-  oilstroke(a,e){const v=e.v??.5;a.click(.24);a.thud(240-90*v,.06,.16+.14*v,.01);a.tone(190-50*v,.12,.09,'sine',330-90*v,.03);a.hiss(.10+.06*v,.05+.05*v,700,.03);if(v>.55)a.squeak(.13,.03*v)},
+  oilstroke(a,e){const v=e.v??.5;a.click(.24);a.thud(240-90*v,.06,.16+.14*v,.01);a.gurgle(.12,.09-.03*v);a.hiss(.10+.06*v,.05+.05*v,700,.03);if(v>.55)a.creak(.14,.14*v)},
   // dry metal becomes a soft, even hum
-  oildone(a,e){a.plip(.06);if(e.run===false)return;a.tone(330,1.1,.04,'triangle',196);a.tone(147,1.6,.055,'sine',147,.25);a.tone(220,1.5,.03,'sine',220,.35);a.hiss(1.1,.05,500,.1)},
+  oildone(a,e){a.plip(.06);if(e.run===false)return;a.tone(440,1.1,.04,'triangle',293.7);a.tone(146.8,1.6,.05,'sine',146.8,.25);a.tone(293.7,1.5,.035,'triangle',293.7,.35);a.hiss(1.1,.05,500,.1)},
   oilput(a){a.tone(980,.14,.05,'triangle',900);a.thud(230,.06,.2)},
   act(a,e){if(e.k==='oilgrab'){a.tone(1100,.1,.035,'triangle',1180);a.click(.1)}if(e.k==='oiloff'){a.click(.2);a.tone(1300,.06,.04,'triangle',1500)}},
  },
 });
 })();
 </script>
-<script>// Maintenance, every six minutes at a quiet moment (upkeep in sim.js): switch the machine off and let it run
+<script>// Maintenance, every three minutes at a quiet moment (upkeep in sim.js): switch the machine off and let it run
 // down, the top off the burner, the ash out, the top back on.
 // The time of the shift stands still (sim.prep), only the clock of this job runs; breaking off keeps everything and the plan goes on from there.
 // s.service: mug 1 off the top, c the two clamps (1 open), p where the top is: 0 on the burner, .5 upright in the hands, 1 hung
@@ -2469,7 +2480,9 @@ const D={
   mugup(a){a.tone(1650,.12,.04,'sine',1640)},sip(a){a.hiss(.34,.10,1900,0,undefined,{f2:3300,att:.12,q:1.6})},cough(a){a.hiss(.09,.26,820);a.thud(190,.07,.2);a.hiss(.11,.3,700,.17);a.thud(170,.08,.22,.17)},mugdown(a){a.thud(420,.05,.16);a.tone(1500,.16,.03,'sine',1490)},
   // The motor is one sound that goes on; vacload keeps it alive and gives it its pitch, without it the motor fades by itself.
   vacon(a){motor(a);a.click(.3)},vacload(a,e){const v=motor(a);if(v)v.set(e.v||0)},vacoff(a){const v=a.vacm;a.vacm=null;if(v)v.off();a.click(.22)},
-  block(a){a.pop(.34);a.tone(210,.5,.10,'sawtooth',420)},gulp(a){a.pop(.4);for(let i=0;i<9;i++)a.hiss(.025,.3-.02*i,900+rnd()*900,.05+i*.045,undefined,{q:2});a.tone(420,.3,.06,'triangle',150,.05)},
+  block(a){a.pop(.34);a.tone(210,.5,.10,'sawtooth',420)},service(a){a.felt(440,.3,.055);a.felt(587.3,.6,.055,.16)},
+  act(a,e){if(e.k==='servicehose'){a.rattle(.3);a.thud(260,.07,.18)}if(e.k==='servicetake')a.thud(230,.07,.22)},
+  gulp(a){a.pop(.4);for(let i=0;i<9;i++)a.hiss(.025,.3-.02*i,900+rnd()*900,.05+i*.045,undefined,{q:2});a.thud(180,.12,.25,.06)},
   clinker(a,e){for(let i=0;i<5;i++){a.hiss(.02,.2+.2*min(1,e.v||.5),1500+rnd()*1800,i*.04+rnd()*.015,undefined,{q:2});if(i%2)a.tone(800+rnd()*700,.025,.05,'triangle',600,i*.04)}},
  },
 };
@@ -2686,7 +2699,7 @@ const S=GG.swap={
  VSPOT:[.6,.98],STEPS:1.8,FOOT:.4,                          // the step ladder at the valve
  // Up and down the step ladder.
  step:up=>({auto:true,update(s,g,dt){const o=s.op,y=up?S.STEPS:0,d=y-o.y,u=3.4*dt;o.ph+=dt*11;o.y=abs(d)<=u?y:o.y+Math.sign(d)*u;o.z=S.VSPOT[1]+S.FOOT*(1-o.y/S.STEPS);if(o.y===y)s.advance()}}),
- sounds:{ratchet(a,e){if(e.free){a.tick(.12);return}a.hiss(.03,.1+.06*e.v,3000+900*e.v);a.thud(420+200*e.v,.03,.08)},stuck(a,e){a.squeak(.22+.12*e.v,.05+.07*e.v)},letgo(a){a.thud(140,.14,.5);a.tone(700,.12,.06,'triangle',1500);a.hiss(.12,.2,2200)},bolt(a,e){a.thud(e.off?300:380,.06,.3);a.tone(e.off?1500:1900,.07,.04,'triangle')},clink(a){a.tone(2300,.09,.05,'triangle',1700)},partdrop(a){a.thud(75,.25,.6,.3);a.thud(260,.12,.3,.32);a.thud(110,.12,.25,.62)},shower(a){a.hiss(.9,.5,2600);a.hiss(.6,.25,900)},fallback(a){a.motor()}},
+ sounds:{ratchet(a,e){if(e.free){a.tick(.12);return}a.click(.2+.08*e.v);a.thud(420+200*e.v,.035,.14)},stuck(a,e){if(e.v!==undefined)a.creak(.24+.12*e.v,.2+.18*e.v,undefined,480+260*e.v)},letgo(a){a.thud(140,.14,.45);a.click(.35);a.tone(1174.7,.2,.05,'triangle',1165,.01);a.hiss(.12,.2,2200)},bolt(a,e){a.thud(e.off?300:380,.06,.3);a.tone(e.off?1500:1900,.07,.04,'triangle')},clink(a){a.tone(1760,.16,.06,'triangle',1745);a.click(.15)},partdrop(a){a.thud(75,.25,.6,.3);a.thud(260,.12,.3,.32);a.thud(110,.12,.25,.62)},shower(a){a.hiss(.9,.5,2600);a.hiss(.6,.25,900)},fallback(a){a.click(.3);a.exhaust(.6,.21,undefined,.03)}},
 };
 })();
 </script>
@@ -2787,10 +2800,10 @@ GG.task('pump',{
     if(e.type==='squeal')sq=1;if(e.type==='bolt'||e.type==='clink'||e.type==='letgo')W.actor.pulse=1;if(e.type==='letgo')W.stage.shake=Math.max(W.stage.shake,1.5);if(e.type==='pumpstop')for(let i=0;i<9;i++)W.smoke([-.02+(Math.random()-.5)*.4,1.65,.3],.5)}};
  },
  sounds:{...X.sounds,
-  rusty(a,e){a.squeak(.18+.1*e.v,.06+.05*e.v);a.thud(130+70*e.v,.09,.3)},airout(a,e){a.hiss(.2,.16*(1.1-e.f*.6),3400-1700*e.f);if(e.f>.3)a.tone(170+160*Math.random(),.09,.05*e.f,'sine',330)},
-  squeal(a,e){const f=1250+500*e.w;a.tone(f,.32,.02+.025*e.w,'triangle',f*1.12);a.tone(f*1.5,.26,.012,'sine',f*1.6,.04)},
-  pumpstop(a){a.tone(420,.9,.09,'sawtooth',45);a.thud(80,.25,.5,.8)},seat(a){a.thud(190,.1,.45);a.thud(320,.06,.25,.07)},nofit(a){a.thud(420,.05,.3)},
-  backwards(a){a.tone(160,1.05,.09,'sawtooth',330);a.hiss(1,.45,1300)},act(a,e){if(e.k==='swapclose'||e.k==='swapopen'){a.scrape();a.thud(240,.07,.25,.3)}if(e.k==='swappick')a.thud(150,.1,.3)}},
+  rusty(a,e){a.creak(.2+.12*e.v,.22+.12*e.v,undefined,380+200*e.v);a.thud(130+70*e.v,.09,.28)},airout(a,e){const f=Math.min(1,e.f);a.hiss(.2,.2*(1.1-f*.6),3400-1700*f);if(f>.3)a.gurgle(.14,.12*f)},
+  squeal(a,e){const f=1150+450*e.w;a.squeak(.34,.04+.035*e.w,0,f,f*1.12)},
+  pumpstop(a){a.tone(293.7,.9,.08,'triangle',50);a.tone(110,.9,.08,'sawtooth',40);for(let i=0;i<4;i++)a.thud(150-i*12,.06,.2,.1+.2*i+.03*i*i);a.thud(80,.25,.48,.95)},seat(a){a.thud(190,.1,.45);a.thud(320,.06,.25,.07)},nofit(a){a.thud(420,.05,.3)},
+  backwards(a){a.creak(.6,.25);a.hiss(1,.34,1300);a.gurgle(.8,.14)},act(a,e){if(e.k==='swapclose'||e.k==='swapopen'){a.scrape();a.thud(240,.07,.25,.3)}if(e.k==='swappick')a.thud(150,.1,.3)}},
 });
 GG.PUMPWEAR=WEAR;
 })();
@@ -2899,8 +2912,8 @@ GG.task('swapvalve',{
     if(e.type==='scrapeoff')for(let i=0;i<6;i++)W.fx.add({x:e.x+(R()-.5)*.1,y:3.0+R()*.1,z:.2,vx:(R()-.5)*.7,vy:R()*.5,vz:.3+R()*.4,g:9.8,s0:.045,s1:.04,k:1,c:()=>W.lit(.34,.12,.07),life:1.3,floor:.03});
     if(e.type==='shower')for(let i=0;i<34;i++){const a=Math.random()*6.28;if(i%2)W.steam([e.p[0],e.p[1],.25],[Math.cos(a)*2,sin(a)*2,1.2],1);W.fx.add({x:e.p[0]+Math.cos(a)*.22,y:e.p[1]+sin(a)*.2,z:.25,vx:Math.cos(a)*1.9,vy:sin(a)*1.7+1.2,vz:.6+Math.random()*1.2,g:9.8,s0:.07,s1:.05,k:1,c:()=>W.lit(.3,.62,.78),life:1.6,floor:.03})}}};
  },
- sounds:{hammerhit(a,e){a.thud(210,.13,.75);a.tone(1350+160*e.n,.35,.07,'triangle',1290+160*e.n);a.tone(2900,.12,.03,'sine',2700)},hammermiss(a){a.thud(330,.06,.35);a.tone(2100,.09,.03,'triangle',1700)},scrapeoff(a){a.hiss(.13,.22,1900);a.squeak(.07,.03)},
-  jam(a){a.thud(65,.3,.6);a.tone(140,.5,.06,'sawtooth',70)},jamtry(a){a.tone(88,.35,.05,'square',96);a.thud(190,.05,.18,.3)},wheel(a){a.hiss(.12,.12,900);a.squeak(.08,.03)},creak(a,e){a.squeak(.3,.07+.08*e.v);a.thud(90+40*e.v,.08,.15)},wheelfree(a){a.thud(120,.16,.55);a.tone(420,.18,.07,'triangle',900);a.hiss(.3,.25,2600)},shut(a){a.thud(120,.16,.5);a.hiss(1.1,.3,2800)}},
+ sounds:{act(a,e){if(e.k==='swapseat')a.thud(200,.08,.25);if(e.k==='swapdone'){a.click(.25);a.thud(230,.06,.22,.04)}},hammerhit(a,e){a.thud(210,.13,.62);a.tone(1320+165*e.n,.4,.07,'triangle',1312+165*e.n);a.tone(2900,.12,.03,'sine',2700)},hammermiss(a){a.thud(330,.06,.35);a.tone(2100,.09,.03,'triangle',2080)},scrapeoff(a){a.hiss(.13,.3,1900);a.creak(.12,.16,undefined,900)},
+  jam(a){a.thud(65,.3,.5);a.creak(.45,.38,undefined,420);a.clang(.14,350)},jamtry(a){a.tone(110,.32,.06,'sawtooth',98);a.tone(440,.32,.035,'triangle',415);a.thud(190,.05,.2,.3)},wheel(a){a.hiss(.12,.2,900);a.squeak(.12,.07,undefined,640,700)},creak(a,e){a.creak(.32,.22+.2*e.v,undefined,420+200*e.v);a.thud(90+40*e.v,.08,.15)},wheelfree(a){a.thud(120,.16,.55);a.click(.35);a.squeak(.2,.08,undefined,620,820);a.hiss(.3,.22,2600)},shut(a){a.thud(120,.16,.5);a.exhaust(.9,.32)}},
 });
 })();
 </script>
@@ -3016,17 +3029,18 @@ GG.ending('cat',{
  camera(s,t){const k=ease((t-LAND+.25)/1.0),q=GG.beside?GG.beside([-2.35,1.45,.9],1+.85*k):null;return q&&[q[0]*k,q[1]*k,q[2]]},
  light(L,s,t){const sun=ease((t-.1)/2.4),fire=ease((t-PRESS)/.8);const day=GG.sky(s.t);L.day=mix(day.day,.62,sun);L.moon=mix(day.moon,.12,sun);for(let i=0;i<3;i++)L.tone[i]=mix(day.tone[i],[1.05,1,.94][i],sun);L.lamp=mix(s.wonLamp,.5,sun);L.fire=max(L.fire,(.35+.55*fire)*sun*(.94+.06*sin(t*9)));L.alarm*=1-ease(t/.3)},
  sounds:{
-  lost(a){[587.3,740,880].forEach((f,i)=>a.bell(f,.9,.06,i*.13,0));a.bird();a.bird()},
-  catjump(a){a.tone(560,.15,.075,'triangle',900,0,4);a.tone(900,.28,.07,'triangle',540,.14,3);a.whoosh(.9,.14,1)},
-  catland(a){a.thud(120,.12,.3,0,-3);a.squeak(.18,.03,-3)},
+  lost(a){[293.7,440,587.3,740,880].forEach((f,i)=>a.felt(f,1.6-i*.12,.06,i*.13,0));a.bird();a.bird()},
+  catjump(a){a.meow(.20,4,600,.42);a.whoosh(.9,.14,1)},
+  catland(a){a.thud(120,.12,.3,0,-3);a.thud(200,.06,.12,.09,-3)},
   hatthrow(a){a.whoosh(.4,.14,-2.4)},
   haton(a){a.thud(300,.06,.2,0,-3);a.click(.2,0,-3)},
   five(a){a.hiss(.07,.55,1900,0,-2.6);a.hiss(.03,.4,3600,0,-2.6);a.bell(1174.7,.6,.06,.03,-2.6)},
   confetti(a){a.pop(.4,-4);a.pop(.4,1);a.hiss(.5,.08,4200,.05,0)},
-  // a short tune on the beat of the dance
-  takeover(a){a.click(.2,0,-2.7);a.tone(58,1.6,.12,'sawtooth',117,0,.5);const o=PARTY-PRESS;
-   [[0,587.3],[.5,740],[1,880],[2,1174.7],[2.5,880],[3,1174.7],[4,784],[4.5,987.8],[5,1174.7],[6,1108.7],[6.5,880],[7,1174.7]].forEach(([n,f],i)=>{a.bell(f,i===11?1.6:.5,.075,o+n*BEAT,-1);a.tone(f/2,.28,.045,'triangle',f/2,o+n*BEAT,1)});
-   [[0,146.8],[1,220],[2,146.8],[3,220],[4,196],[5,146.8],[6,220],[7,146.8]].forEach(([n,f])=>{a.tone(f,.32,.13,'triangle',f*.998,o+n*BEAT,0);a.hiss(.03,.10,5200,o+(n+.5)*BEAT,.5)})},
+  // A short tune on the beat of the dance, on the instrument of the shift: the pump stamps along, and the last chord is for going home.
+  takeover(a){a.click(.2,0,-2.7);a.tone(73.4,1.6,.09,'sawtooth',146.8,0,.5);a.tone(293.7,1.6,.03,'triangle',587.3,0,.5);const at=n=>PARTY-PRESS+n*BEAT;
+   for(const [n,f,low] of [[0,587.3,440],[.5,740],[1,880,587.3],[2,1174.7,740],[2.5,880],[3,1174.7,740],[4,784,493.9],[4.5,987.8],[5,1174.7,784],[6,1108.7,659.3],[6.5,880],[7,1174.7,740]]){a.bell(f,.6,.08,at(n),-1);if(low)a.felt(low,.42,.05,at(n),1)}
+   [146.8,220,146.8,220,196,146.8,220,146.8].forEach((f,n)=>{a.felt(f,.38,.12,at(n),0);a.stroke(n%2?.10:.17,at(n));a.hiss(.03,.10,5200,at(n+.5),.5)});
+   [146.8,220,293.7,370,440,587.3,1174.7].forEach((f,i)=>a.felt(f,2.6-i*.15,.075-.004*i,at(8)+i*.035,0))},
  },
 });
 })();
@@ -3102,10 +3116,10 @@ GG.ending('fired',{
  camera(s,t){return GG.beside?GG.beside(s,1.05+.75*ease((t-.2)/2.2)):null},
  light(L,s,t){const c=ease(t/1.6);L.moon=1+.75*c;L.lamp=Math.max(L.lamp,.10*c);if(t>1.2)L.fire=.017*ease((t-OUT)/.4)*(1-ease((t-AWAY)/.3))},
  sounds:{
-  coldcall(a){for(const i of [0,.42]){a.tone(165,.26,.09,'square',165,i);a.tone(82,.26,.10,'triangle',82,i)}a.bell(1318,.35,.03,.85)},
+  coldcall(a){if(a.s&&a.s.focus)return;for(const i of [0,.42]){a.tone(165,.26,.09,'square',165,i);a.tone(82,.26,.10,'triangle',82,i)}a.bell(1174.7,.35,.03,.85)},
   ring(a){a.tone(165,.24,.07,'square',165);a.tone(82,.24,.09,'triangle',82)},
-  message(a){a.tone(165,.2,.07,'square',165);a.tone(82,.2,.09,'triangle',82);a.bell(1318,.4,.045,.05);a.bell(1760,.5,.03,.13)},
-  hatoff(a){a.thud(210,.07,.12);a.hiss(.12,.06,1800)},
+  message(a){a.tone(165,.2,.07,'square',165);a.tone(82,.2,.09,'triangle',82);a.bell(1174.7,.4,.06,.05);a.bell(1760,.5,.04,.13)},
+  hatoff(a){a.thud(210,.07,.18);a.hiss(.14,.12,1500)},
  },
 });
 })();
@@ -3218,7 +3232,7 @@ GG.ending('burned',{
  },
  sounds:{
   inferno(a){a.whoosh(1.5,.42,-2);a.whoosh(1.9,.36,3);a.thud(62,.7,.42);a.crackle(14,.24,1);for(let i=0;i<4;i++){a.hiss(.9,.22,380,.7+i*.62,-4+i*3,{f2:900,att:.3});a.thud(52+i*7,.4,.24,.9+i*.6,-3+i*2)}},
-  catjump(a){a.tone(620,.26,.13,'triangle',880,0,5);a.tone(1240,.2,.02,'sine',1700,0,5)},
+  catjump(a){a.meow(.24,5,600,.4)},
   catcatch(a){a.thud(170,.12,.42,0,4.7);a.hiss(.08,.1,1300,0,4.7)},
   cavein(a){a.thud(48,.9,.6);a.clang(.22,180,2);a.crackle(30,.24,-1);for(let i=0;i<5;i++)a.thud(70+30*Math.random(),.2,.3,.18+i*.11,-4+i*2);a.hiss(1.3,.26,520,.2,0,{f2:160,att:.2})},
   dawnbird(a){a.bird()}},
@@ -3385,7 +3399,7 @@ GG.ending('rocket',{
   }},
 
  sounds:{
-  rkcreak(a){a.tone(92,.7,.13,'sawtooth',71,0,X);a.squeak(.6,.05,X)},
+  rkcreak(a){a.creak(.75,.2,X,300);a.tone(92,.7,.08,'sawtooth',71,0,X);a.squeak(.6,.04,X,520,600)},
   rkrattle(a){for(let i=0;i<34;i++)a.hiss(.022,.05+.10*i/34,1300+Math.random()*2400,i*.076+Math.random()*.03,X-Math.random()*5,{q:2});for(let i=0;i<9;i++)a.tone(58+i*2.5,.32,.10+.012*i,'triangle',54+i*2.5,i*.29,X)},
   rkrivet(a,e){a.pop(.26,X);a.tone(1500+(e.i||0)*70,.09,.07,'triangle',900,0,X);a.hiss(.35,.12,4200,.02,X,{f2:1800});a.tone(2700+Math.random()*700,.05,.045,'sine',2600,.75+Math.random()*.2,X-1)},
   rkhush(a){a.click(.2,0,2.3);a.tone(196,.45,.09,'triangle',52,0,0)},
@@ -3498,8 +3512,8 @@ GG.ending('flood',{
   flsweep(a){a.splash(.5);a.gurgle(1.1,.10)},
   flover(a){a.whoosh(.7,.25);a.splash(.3)},
   flhiss(a){a.sizzle(.8,.2)},
-  flgurgle(a){a.gurgle(1.6,.05,-1);a.hiss(1.6,.06,500,0,1,{f2:250})},
-  fldrip(a){a.sizzle(.22,.05);a.plip(.04)},
+  flgurgle(a){a.gurgle(1.6,.09,-1);a.hiss(1.6,.08,700,0,1,{f2:300})},
+  fldrip(a){a.sizzle(.3,.06)},
  },
  view(W){
   const {T,M,add,grp,rbox,cyl}=W.K,g=grp(0,0,0),U=W.stage.bg,cam=W.stage.cam,rnd=Math.random,A=W.actor,V=(x,y,z)=>new T.Vector3(x,y,z);g.visible=false;
@@ -3681,9 +3695,9 @@ GG.ending('slipped',{
   slfall(a){a.squeak(.32,.12);a.whoosh(.3,.2)},
   slland(a,e){a.thud(92,.22,.45);if(e.soft===1)return;a.splash(.3);
    // one long squeak that follows the slide
-   a.tone(980,2.0,.045,'triangle',560,.12);a.tone(1012,1.9,.03,'triangle',585,.16);a.hiss(2.0,.13,2100,.05,undefined,{f2:900,att:.2})},
+   a.squeak(2,.05,undefined,900,540);a.hiss(2.0,.13,2100,.05,undefined,{f2:900,att:.2})},
   slhold(a){a.squeak(.4,.11);a.click(.2)},
-  sllet(a){a.pop(.22);a.tone(700,.5,.05,'triangle',1100)},
+  sllet(a){a.pop(.22);a.squeak(.4,.07,undefined,680,860)},
   slover(a){a.whoosh(.4,.22)},
   slbin(a){a.clang(.16,520)},
   slgone(a){a.thud(120,.16,.2);a.rattle(.16);a.clang(.07,640)},
@@ -3834,7 +3848,7 @@ GG.ending('steamed',{
  sounds:{
   steamjoint(a,e){const x=e.p[0];a.pop(.3,x);a.clang(.13,520-e.i*22,x);a.hiss(.5,.26,4200-e.i*230,0,x);
    a.hiss(3.1-e.p[0]*.02-(POPS[e.i][0]),.10+.012*e.i,2600-e.i*160,.05,x,{f2:520,att:.1,q:.5})},          // all of them end together, and get dull
-  steamhush(a){a.hiss(2.6,.09,420,0,0,{f2:160,att:.5});for(let i=0;i<5;i++)a.plip(.05,-2+Math.random()*5,1.1+i*.62+Math.random()*.2)},
+  steamhush(a){a.hiss(2.6,.09,420,0,0,{f2:160,att:.5});a.hiss(2.2,.05,2600,.8,.5,{f2:1400,att:.7})},
   steamahh(a){a.sigh(1.3,.12,.4);a.tone(196,.7,.035,'sine',147,.1,.4)},
  },
 });
@@ -3964,8 +3978,8 @@ GG.ending('buried',{
   heapburst(a,e){const x=e.x;a.thud(64,.5,.6,0,x);a.clang(.28,260,x);a.hiss(2.1,.34,300,.02,x,{f2:150,att:.25,q:.4});a.hiss(1.9,.2,1100,.1,x,{f2:420,att:.3,q:.5});const w=e.kind==='ash';for(let i=0;i<17;i++)a.hiss(.03+Math.random()*.03,w?.10:.17,(w?700:1500)+Math.random()*(w?900:2400),.1+Math.random()*1.6,x+Math.random()*2.4,{q:1.8});a.thud(52,.7,.32,.55,x+1)},
   heapunder(a,e){for(let i=0;i<9;i++)a.hiss(.03,.07-.006*i,1400+Math.random()*1500,i*.09+Math.random()*.06,e.x+1.5,{q:2})},
   heappush(a,e){a.thud(150+30*e.n,.07,.14+.06*e.n,0,e.x+1.6);for(let i=0;i<4+e.n*4;i++)a.hiss(.025,.09,1200+Math.random()*2000,.03+i*.035,e.x+1.6,{q:2});if(e.n===2)a.pop(.14,e.x+1.6)},
-  catsniff(a,e){a.tone(760,.12,.03,'sine',980,0,e.x+2.6);a.tone(860,.13,.035,'sine',1180,.17,e.x+2.6)},
-  catsneeze(a,e){a.hiss(.12,.3,3600,0,e.x+2.6,{f2:1900});a.tone(1250,.09,.06,'triangle',640,.005,e.x+2.6);a.hiss(.4,.06,900,.08,e.x+2)},
+  catsniff(a,e){a.hiss(.09,.10,2600,0,e.x+2.6,{q:1.6});a.hiss(.1,.12,3000,.17,e.x+2.6,{q:1.6})},
+  catsneeze(a,e){a.hiss(.12,.3,3600,0,e.x+2.6,{f2:1900});a.meow(.07,e.x+2.6,820,.13);a.hiss(.4,.06,900,.08,e.x+2)},
  },
 });
 })();
@@ -4298,7 +4312,7 @@ GG.ending('turbine',{
   tbhelm(a,e){const v=e.n?.10:.2;a.thud(320,.07,v,0,HX);a.tone(720,.10,v*.35,'triangle',690,0,HX);if(e.n){let t=.12;for(let i=0;i<15;i++){a.tone(640+i*14,.045,.05*(1-i/18),'triangle',600,t,HX);a.hiss(.02,.05*(1-i/18),1500,t,HX);t+=.155*Math.pow(.95,i)}}},
   tbtink(a){a.bell(1480,.4,.085,0,HX);a.thud(420,.04,.08,0,HX);for(let i=0;i<4;i++)a.tone(690,.04,.028*(1-i/5),'triangle',650,.09+i*.07,HX)},
   tbcrash(a){const x=-7;a.thud(64,.5,.42,0,x);a.clang(.24,250,x);for(let i=0;i<13;i++){const t=.05+i*.075+rnd()*.05,v=.13*(1-i/15);a.tone(420+rnd()*1500,.18,v*.5,'triangle',400+rnd()*900,t,x);a.hiss(.05,v,1500+rnd()*2600,t,x)}a.hiss(.5,.12,5200,.12,x,{f2:3000})},
-  tbspring(a){a.click(.14,0,X);for(let i=0;i<9;i++)a.tone(190+(i%2?70:0)+i*9,.09,.085*(1-i/11),'triangle',330-i*9,i*.062,X)},
+  tbspring(a){a.click(.14,0,X);for(let i=0;i<11;i++){const v=1-i/12;a.tone(660+(i%2)*28,.12,.05*v,'triangle',655,i*.058,X);a.hiss(.012,.12*v,3000,i*.058,X)}},
   tbnut(a,e){const v=e.n?.07:.13;a.bell(2090+(e.n||0)*130,.5,v,0,-.8);a.tone(3420,.16,v*.4,'sine',3400,0,-.8);a.click(v*.7,0,-.8)},
   tbnutroll(a){let t=0;for(let i=0;i<15&&t<NT;i++){a.tone(2050+(i%2)*60,.035,.040*(1-i/18),'triangle',2000,t,-1.5);t+=.05*Math.pow(1.075,i)}},
   tbnutfall(a){a.bell(1880,.35,.09,0,-2.2);for(let i=0;i<4;i++)a.tone(1900+i*50,.04,.035*(1-i/5),'triangle',1880,.09+i*.06*(1-i*.12),-2.2)},
@@ -4783,19 +4797,43 @@ GG.World=class{
      tone(f,dur,vol,type,f2,at,x)      a note, gliding to f2
      hiss(dur,vol,f,at,x)              air or water around frequency f
      bell(f,dur,vol,at,x)              soft struck note
-     click(vol,at,x) clang(vol,f,x) spanner(n,x) squeak(dur,vol,x) scrape(x) rip(x) rattle(vol,x) motor(dur,x)
+     felt(f,dur,vol,at,x)              the instrument of the music, warm and short
+     squeak(dur,vol,x,f,f2)            metal that rubs, from f to f2
+     creak(dur,vol,x,f)                rust or wood that gives way in small jerks
+     meow(vol,x,f,dur)                 the cat
+     click(vol,at,x) clang(vol,f,x) spanner(n,x) scrape(x) rip(x) rattle(vol,x) motor(dur,x)
      splash(vol,x) plip(vol,x) gurgle(dur,vol,x) crackle(n,vol,x) sizzle(dur,vol,x) sigh(dur,vol,x) whoosh(dur,vol,x)
-     buzz(dur,vol,x) pop(vol,x) step(x) tick(vol,x) alarm(vol,x) mug() fixed()
-   Loud sounds push the background down for a moment by themselves (duck). */
+     buzz(dur,vol,x) pop(vol,x) step(x) tick(vol,x) exhaust(dur,vol,x,at) alarm(vol,x) mug() fixed()
+   Loud sounds push the background down for a moment by themselves (duck).
+   One sound world: everything with a pitch belongs to D. The generator hums a D when it runs at full power and falls flat when it
+   does not, the pump beats the time of the music, and a job done, the counter and the electronics use notes of the same scale.
+   The machine comes first: the fire, the turbine that spins up and down, steam through the valves. No dripping, trickling or
+   ticking in the background (the user hates it): running water is a soft rush, never a row of small drops.
+   A phone plays nothing below about 300 Hz, so every low sound also has something small higher up.
+   sounds:{newpin(a,x)}  what a job sounds like when its pin appears, for jobs whose trouble makes no sound of its own. */
 (()=>{const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,{sin,exp,PI,random:rnd}=Math;
 // Where the events without a place of their own come from.
-const SPOT={power:.5,trip:1.3,genhot:1.3,hammer:.2,valve:.4,seated:.4,vent:-.4,mug:1.4,lost:0,purr:5.1,pour:-4.6,overflow:-4.6};
-// D minor. Frequencies per bar: root, fifth, and three notes on top.
-const BARS=[[73.4,110,[293.7,349.2,440]],[73.4,110,[261.6,349.2,440]],[58.3,87.3,[293.7,349.2,466.2]],[55,82.4,[277.2,329.6,440]]];
+const SPOT={power:.5,genhot:1.3,hammer:.2,valve:.4,seated:.4,vent:-.4,mug:1.4,lost:0,purr:5.1,pour:-4.6,overflow:-4.6};
+// The music follows the day. t: until this second of the shift; D: seconds per step, eight to a bar; few: how full the little tune
+// is; b: the bars, each a root, a fifth and three notes on top. Major by day, softer in the evening, minor at night, and major again
+// just before the sun is up.
+const D4=293.7,E4=329.6,F4=349.2,Fs4=370,G4=392,A4=440,Bb4=466.2,B4=493.9,Cs5=554.4,D5=587.3;
+const PARTS=[
+ {t:60,D:.62,few:.55,b:[[73.4,110,[D4,Fs4,A4]],[73.4,110,[E4,A4,D5]],[98,146.8,[D4,G4,B4]],[110,164.8,[E4,A4,B4]]]},
+ {t:150,D:.56,few:.8,b:[[73.4,110,[Fs4,A4,D5]],[61.7,92.5,[Fs4,B4,D5]],[98,146.8,[G4,B4,D5]],[110,164.8,[E4,A4,Cs5]]]},
+ {t:210,D:.62,few:.6,b:[[61.7,92.5,[D4,Fs4,B4]],[98,146.8,[D4,G4,B4]],[73.4,110,[D4,Fs4,A4]],[110,164.8,[E4,A4,B4]]]},
+ {t:289,D:.66,few:.45,b:[[73.4,110,[D4,F4,A4]],[73.4,110,[261.6,F4,A4]],[58.3,87.3,[D4,F4,Bb4]],[55,82.4,[277.2,E4,A4]]]},
+ {t:1e9,D:.62,few:.7,b:[[73.4,110,[D4,Fs4,A4]],[98,146.8,[D4,G4,B4]]]}];
+// Sounds that would only disturb the fine work of the circuit board. A leak or a fire that starts then is heard afterwards.
+const HUSH=new Set(['leak','fire','drip','seam','squeal','genrattle','oilsqueal','jamtry','demisuck','demirow','roar','relief','pumpstop']);
+const LOUD=1.15;                                 // of everything together
 
 GG.Sound=class{
  // ctx is only given by tools/listen.mjs, which renders without a sound card
- constructor(ctx){this.on=true;this.c=null;this.off=ctx||null;this.n=0;this.x0=0;this.pans={};this.lp0=0}
+ constructor(ctx){this.on=true;this.c=null;this.off=ctx||null;this.vs=[];this.x0=0;this.pans={};this.lp0=0;this.later=[];this.known={}}
+ // how many voices sound at time t, and now
+ at(t){let n=0;for(const v of this.vs)if(v[0]<=t&&v[1]>t)n++;return n}
+ get n(){return this.c?this.at(this.c.currentTime):0}
  // Call from a touch or key; safe to call often.
  start(){
   if(this.c){this.wake();return}
@@ -4810,65 +4848,81 @@ GG.Sound=class{
   const c=this.c,G=(v,to)=>{const g=c.createGain();g.gain.value=v;if(to)g.connect(to);return g};this.G=G;
   // background -> duck -> master; hits -> master; both a little into the room echo; limiter and soft clip at the end
   const clip=c.createWaveShaper(),cv=new Float32Array(1025);for(let i=0;i<1025;i++){const x=i/512-1,a=Math.abs(x);cv[i]=Math.sign(x)*(a<.6?a:.6+.36*Math.tanh((a-.6)/.36))}clip.curve=cv;clip.connect(c.destination);
-  const k=c.createDynamicsCompressor();k.threshold.value=-10;k.knee.value=8;k.ratio.value=8;k.attack.value=.004;k.release.value=.16;k.connect(clip);
-  const m=this.m=G(this.on?.9:0,k);this.fx=G(1,m);this.duckG=G(1,m);this.bed=G(.2,this.duckG);this.mus=G(1,this.duckG);
+  const k=c.createDynamicsCompressor();k.threshold.value=-13;k.knee.value=10;k.ratio.value=7;k.attack.value=.004;k.release.value=.16;k.connect(clip);
+  const m=this.m=G(this.on?LOUD:0,k);this.fx=G(1,m);this.duckG=G(1,m);this.bed=G(.125,this.duckG);this.mus=G(1,this.duckG);
   // The echo is worked out once, in mono, and made wide with two short delays: half the processor load of a stereo echo.
   const rv=c.createConvolver(),wide=c.createChannelMerger(2);rv.channelCount=1;rv.channelCountMode='explicit';rv.buffer=this.room();[.004,.0173].forEach((d,i)=>{const e=c.createDelay(.05);e.delayTime.value=d;rv.connect(e);e.connect(wide,0,i)});wide.connect(G(.85,m));this.fx.connect(G(.26,rv));this.bed.connect(G(.12,rv));this.mus.connect(G(.5,rv));
   this.white=this.buf(2,1,d=>{for(let i=0;i<d.length;i++)d[i]=rnd()*2-1});
   const brown=this.buf(5,2,d=>{const f=Math.floor(c.sampleRate*.4),n=d.length,a=new Float32Array(n+f);let l=0;for(let i=0;i<n+f;i++){l=(l+.02*(rnd()*2-1))/1.02;a[i]=l*3.5}for(let i=0;i<n;i++)d[i]=i<f?a[i]*Math.sqrt(i/f)+a[n+i]*Math.sqrt(1-i/f):a[i]});
-  // wood that cracks: many tiny bursts, most of them very soft
-  const crack=this.buf(7,2,(d,ch)=>{const n=d.length,s=c.sampleRate;for(let j=0;j<150;j++){let p=Math.floor(rnd()*n),y=0;const a=.12+.88*Math.pow(rnd(),5),t=s*(.0008+rnd()*.004),q=.25+rnd()*.6;for(let i=0;i<t*7;i++){y+=(rnd()*2-1-y)*q;d[(p+i)%n]+=y*a*exp(-i/t)}}});
-  // running water: bubbles, each a short rising note
-  const trick=this.buf(5,1,d=>{const n=d.length,s=c.sampleRate;for(let j=0;j<330;j++){const p=Math.floor(rnd()*n),f=420*Math.pow(5,rnd()),t=s*(.006+rnd()*.022),a=.1+.35*rnd()*rnd();let ph=0;for(let i=0;i<t*6;i++){ph+=2*PI*f*(1+.35*i/(t*6))/s;d[(p+i)%n]+=sin(ph)*a*Math.min(1,i/60)*exp(-i/t)}}});
+  // a flame flutters: the same low noise, blown louder and softer a few times a second
+  const flame=this.buf(6,2,d=>{const n=d.length,s=c.sampleRate,e=Math.floor(s*.4),a=new Float32Array(n+e);let l=0,m=0,g=.6,to=.6,left=0;for(let i=0;i<n+e;i++){if(--left<0){left=s*(.04+rnd()*.14);to=.25+.9*rnd()*rnd()+.25*rnd()}g+=(to-g)*22/s;const w=rnd()*2-1;l+=(w-l)*.09;m+=(l-m)*.012;a[i]=(l-m)*g*2.6}for(let i=0;i<n;i++)d[i]=i<e?a[i]*Math.sqrt(i/e)+a[n+i]*Math.sqrt(1-i/e):a[i]});
+  // pellets that crack: a few dry pops close together, then nothing for a while; most of them soft and dull
+  const crack=this.buf(9,2,d=>{const n=d.length,s=c.sampleRate;for(let k=0;k<17;k++){const at=rnd()*n,m=1+Math.floor(rnd()*rnd()*7),big=Math.pow(rnd(),2.2);for(let j=0;j<m;j++){const p=Math.floor(at+j*s*(.02+rnd()*.09)),a=(.18+.82*big)*(.35+.65*rnd()),T=s*(.002+rnd()*.007),q=.10+rnd()*.28;let y=0,z=0;for(let i=0;i<T*7;i++){y+=(rnd()*2-1-y)*q;z+=(y-z)*.02;d[(p+i)%n]+=(y-z)*a*1.7*exp(-i/T)}}}});
   const slow=p=>{try{p.automationRate='k-rate'}catch{}return p};
   const loop=(b,type,f,q,pan,rate=1)=>{const s=c.createBufferSource(),g=G(0);slow(g.gain);s.buffer=b;s.loop=true;s.playbackRate.value=rate;let e=g,fl=null;if(type){fl=c.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;slow(fl.frequency);fl.connect(g);e=fl}
    let p=null;if(c.createStereoPanner){p=c.createStereoPanner();p.pan.value=clamp((pan||0)/9,-.8,.8);slow(p.pan);g.connect(p);p.connect(this.bed)}else g.connect(this.bed);s.start(0,rnd()*3);let on=0,z=0;
    // a loop that is silent leaves the graph, so it costs nothing
    return {f:fl&&fl.frequency,p:p&&p.pan,set(v,now,r=.2){if(v>4e-4){z=0;if(!on){on=1;s.connect(e)}}else if(on){v=0;z=z||now;if(now-z>1.6){on=0;s.disconnect()}}if(on)g.gain.setTargetAtTime(v,now,r)}}};
-  this.L={fire:loop(brown,'lowpass',190,.4,-1.6),roar:loop(brown,'bandpass',340,.5,-1.6,1.21),crack:loop(crack,null,0,0,-1.6),steam:loop(this.white,'bandpass',4600,.45,0),steamLow:loop(brown,'bandpass',1500,.5,0,1.7),water:loop(trick,null,0,0,0),blaze:loop(brown,'bandpass',620,.45,0,1.4),blazeC:loop(crack,'highpass',500,.5,0,1.45),wind:loop(brown,'bandpass',420,1.1,5,.8)};
+  this.L={fire:loop(brown,'lowpass',190,.4,-1.6),roar:loop(flame,'lowpass',900,.3,-1.6),crack:loop(crack,null,0,0,-1.6),steam:loop(this.white,'bandpass',4600,.45,0),steamLow:loop(brown,'bandpass',1500,.5,0,1.7),water:loop(brown,'bandpass',900,.6,0,1.5),waterHi:loop(this.white,'bandpass',2100,.7,0),
+   // the blades of the turbine, the steam that drives it, and the steam that goes round it through the bypass
+   turb:loop(this.white,'bandpass',900,9,1.7),drive:loop(this.white,'bandpass',2400,.5,1.5,.9),byp:loop(brown,'bandpass',1100,.6,.2,1.6),blaze:loop(flame,'lowpass',1500,.4,0,1.15),blazeC:loop(crack,'highpass',500,.5,0,1.45),wind:loop(brown,'bandpass',420,1.1,5,.8)};
   // mains hum and the generator, whose pitch follows the power
-  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;lp.connect(this.bed);
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;lp.connect(this.bed);
   const osc=(f,v,to,type='sine')=>{const o=c.createOscillator();o.type=type;o.frequency.value=f;slow(o.frequency);o.connect(G(v,to));o.start();return o.frequency};
   const hm=G(0,lp);this.hum=hm.gain;osc(50,.45,hm);osc(100,.42,hm);osc(200.6,.17,hm);
-  const gn=G(0,lp);this.gen=gn.gain;this.rot=[[1,.4,'triangle'],[2.01,.2,'sine'],[4.02,.07,'sine']].map(([r,v,ty])=>[osc(60*r,v,gn,ty),r]);
-  this.t0=c.currentTime;this.nb=this.t0;this.tickAt=this.t0+2;this.dripAt=this.t0+4;this.owlAt=this.t0+14;this.birdAt=0;this.beepAt=0;this.beeps=0;this.mt=this.t0+1.2;this.ms=0;this.q=new Map();
+  const gn=G(0,lp);this.gen=gn.gain;this.rot=[[1,.4,'triangle'],[2.005,.26,'sine'],[4.01,.16,'sine'],[5.98,.06,'sine'],[8,.16,'sine'],[16.03,.15,'sine']].map(([r,v,ty])=>[osc(60*r,v,gn,ty),r]);
+  this.t0=c.currentTime;this.nb=this.t0;this.owlAt=this.t0+6;this.beeps=0;this.mt=this.t0+1.2;this.ms=0;this.tr=0;this.mugq=0;this.sim=null;
  }
  buf(sec,ch,fill){const c=this.c,b=c.createBuffer(ch,Math.floor(sec*c.sampleRate),c.sampleRate);for(let i=0;i<ch;i++)fill(b.getChannelData(i),i);return b}
  // Echo of a small brick room: a few early reflections and a tail that gets darker.
  room(){const s=this.c.sampleRate;return this.buf(.8,1,(d,ch)=>{let y=0;for(let i=0;i<d.length;i++){const t=i/s,q=lerp(.62,.07,Math.min(1,t*1.8));y+=((rnd()*2-1)*(t<.012?t/.012:1)*exp(-t*7.2)-y)*q;d[i]=y}[[.0113,.5],[.0171,-.36],[.0247,.3],[.0369,-.2],[.0523,.14]].forEach(([t,a],j)=>{const p=Math.floor((t+(ch?.0017*(j%2?1:-1):0))*s);for(let i=0;i<40;i++)d[p+i]+=a*exp(-i/9)})})}
- mute(v){this.on=!v;if(this.m)this.m.gain.setTargetAtTime(v?0:.9,this.c.currentTime,.05)}
+ mute(v){this.on=!v;if(this.m)this.m.gain.setTargetAtTime(v?0:LOUD,this.c.currentTime,.05)}
  // Push the background down for a moment so that a hit stays clear.
  duck(depth,dur,at=0){const t=this.c.currentTime+at,g=this.duckG.gain;if(t+dur<(this.dk||0)&&depth<=(this.dd||0))return;this.dk=t+dur;this.dd=depth;g.cancelScheduledValues(t);g.setTargetAtTime(1-depth,t,.012);g.setTargetAtTime(1,t+dur,.25)}
 
  // ---- building blocks
  out(x){const c=this.c;if(!Number.isFinite(x))x=Number.isFinite(this.x0)?this.x0:0;if(!c.createStereoPanner)return this.fx;const k=Math.round(clamp(x/7,-1,1)*5);if(!this.pans[k]){const p=c.createStereoPanner();p.pan.value=k*.13;p.connect(this.fx);this.pans[k]=p}return this.pans[k]}
- // Start time, or null when there is nothing to play on, it is already very busy, or a value is impossible: the browser
- // throws on those, and a wrong sound may never stop the game.
- go(vol,dur,at,f=1,f2=1){if(!this.c||!(vol>0&&dur>0&&at>=0&&f>0&&f2>0&&vol<9&&dur<60)||!this.off&&this.c.state!=='running'||this.n>42||(this.n>26&&vol<.12))return null;if(vol>.24&&dur>.03)this.duck(Math.min(.62,vol*.8),Math.min(.5,dur*.6),at);return this.c.currentTime+at+.002}
- run(node,g,t,dur){this.n++;node.onended=()=>{this.n--;g.disconnect()};node.start(t);node.stop(t+dur+.03)}
+ // Start time, or null when there is nothing to play on, it is already very busy at that moment, or a value is impossible: the
+ // browser throws on those, and a wrong sound may never stop the game.
+ go(vol,dur,at,f=1,f2=1){if(!this.c||!(vol>0&&dur>0&&at>=0&&f>0&&f2>0&&vol<9&&dur<60)||!this.off&&this.c.state!=='running')return null;const now=this.c.currentTime,t=now+at+.002;
+  if(this.vs.length>80)this.vs=this.vs.filter(v=>v[1]>now);const n=this.at(t);if(n>42||n>26&&vol<.12||this.vs.length>300)return null;this.vs.push([t,t+dur]);
+  if(vol>.24&&dur>.03)this.duck(Math.min(.62,vol*.8),Math.min(.5,dur*.6),at);return t}
+ run(node,g,t,dur){node.onended=()=>g.disconnect();node.start(t);node.stop(t+dur+.03)}
  env(g,vol,t,dur,att=.004){g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+Math.max(att+.01,dur))}
  tone(f=440,dur=.2,vol=.1,type='sine',f2=f,at=0,x,to){
   const t=this.go(vol,dur,at,f,f2);if(t===null)return;const c=this.c,o=c.createOscillator(),g=c.createGain();o.type=type;this.env(g,vol,t,dur);o.frequency.setValueAtTime(f,t);if(f2!==f)o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t+dur);
   // square and saw are too sharp for a small room, take the edge off
   if(type==='square'||type==='sawtooth'){const q=c.createBiquadFilter();q.type='lowpass';q.frequency.value=clamp(f*5,500,3200);o.connect(q);q.connect(g)}else o.connect(g);g.connect(to||this.out(x));this.run(o,g,t,dur)}
  hiss(dur=.3,vol=.3,f=2000,at=0,x,o={}){
-  const t=this.go(vol,dur,at,f,o.f2);if(t===null)return;const c=this.c,s=c.createBufferSource(),q=c.createBiquadFilter(),g=c.createGain();s.buffer=this.white;s.loop=true;q.type=o.type||'bandpass';q.Q.value=o.q||.7;q.frequency.setValueAtTime(f,t);if(o.f2)q.frequency.exponentialRampToValueAtTime(o.f2,t+dur);this.env(g,vol,t,dur,o.att||Math.min(.012,dur*.25));s.connect(q);q.connect(g);g.connect(o.to||this.out(x));this.n++;s.onended=()=>{this.n--;g.disconnect()};s.start(t,rnd()*1.5);s.stop(t+dur+.03)}
+  const t=this.go(vol,dur,at,f,o.f2);if(t===null)return;const c=this.c,s=c.createBufferSource(),q=c.createBiquadFilter(),g=c.createGain();s.buffer=this.white;s.loop=true;q.type=o.type||'bandpass';q.Q.value=o.q||.7;q.frequency.setValueAtTime(f,t);if(o.f2)q.frequency.exponentialRampToValueAtTime(o.f2,t+dur);this.env(g,vol,t,dur,o.att||Math.min(.012,dur*.25));s.connect(q);q.connect(g);g.connect(o.to||this.out(x));s.onended=()=>g.disconnect();s.start(t,rnd()*1.5);s.stop(t+dur+.03)}
  // body, a knock that small speakers can play too, and a bit of dust
- thud(f=120,dur=.15,vol=.4,at=0,x){this.tone(f*1.8,dur,vol*clamp(.45+f/260,.6,.9),'sine',f*.6,at,x);this.tone(Math.max(330,f*4.3),dur*.45,vol*.42,'triangle',Math.max(210,f*2.4),at,x);this.hiss(Math.min(.05,dur),vol*.3,Math.min(5200,f*11),at,x)}
+ thud(f=120,dur=.15,vol=.4,at=0,x){this.tone(f*1.8,dur,vol*clamp(.42+f/260,.55,.86),'sine',f*.6,at,x);this.tone(Math.max(380,f*4.3),dur*.5,vol*.5,'triangle',Math.max(210,f*2.4),at,x);this.hiss(Math.min(.05,dur),vol*.3,Math.min(5200,f*11),at,x)}
  bell(f=880,dur=.8,vol=.08,at=0,x,to){this.tone(f,dur,vol,'sine',f,at,x,to);this.tone(f*3.98,dur*.22,vol*.22,'sine',f*3.98,at,x,to)}
+ felt(f=293.7,dur=1.2,vol=.05,at=0,x,to){this.tone(f,dur,vol,'triangle',f*.999,at,x,to);this.tone(f*2,dur*.5,vol*.34,'sine',f*2,at,x,to);this.tone(f*4,dur*.13,vol*.13,'sine',f*4,at,x,to)}
+ // A source that follows two curves, its pitch F and its loudness A. fl: filters side by side, [frequency or curve, q, loudness].
+ curve(type,F,A,vol,dur,x,fl){const t=this.go(vol,dur,0);if(t===null)return;const c=this.c,s=c.createOscillator(),g=c.createGain();s.type=type;s.frequency.setValueCurveAtTime(F,t,dur);g.gain.value=0;g.gain.setValueCurveAtTime(A.map(v=>v*vol),t,dur);
+  if(fl)for(const [f,q,v] of fl){const b=c.createBiquadFilter(),w=c.createGain();b.type='bandpass';b.Q.value=q;w.gain.value=v;if(f.length)b.frequency.setValueCurveAtTime(f,t,dur);else b.frequency.value=f;s.connect(b);b.connect(w);w.connect(g)}else s.connect(g);g.connect(this.out(x));this.run(s,g,t,dur)}
  click(vol=.15,at=0,x){this.hiss(.014,vol,3400,at,x);this.tone(1900,.012,vol*.4,'triangle',1200,at,x)}
 
  // ---- things in a basement
  clang(vol=.35,f=430,x){for(const [r,v,d] of [[1,1,.5],[2.32,.6,.34],[3.87,.42,.24],[5.21,.22,.14]])this.tone(f*r*(1+rnd()*.006),d,vol*.42*v,'sine',f*r,0,x);this.hiss(.03,vol*.5,3800,0,x);this.thud(f*.3,.08,vol*.4,0,x)}
  spanner(n=4,x){for(let i=0;i<n;i++){const a=i*.075+rnd()*.012;this.click(.2,a,x);this.tone(2100+rnd()*260,.05,.035,'sine',2000,a,x)}this.tone(1240,.22,.04,'sine',1235,n*.075,x)}
- squeak(dur=.35,vol=.07,x){const f=760+rnd()*240;for(let i=0;i<3;i++)this.tone(f*(1+i*.09),dur/3.2,vol*(1-i*.2),'triangle',f*(1.14+i*.09),i*dur/3,x);this.hiss(dur,vol*.6,2300,0,x)}
+ // Metal on metal sticks and slips: the pitch trembles, the loudness even more.
+ squeak(dur=.35,vol=.07,x,f=700+rnd()*260,f2=f*1.16){const n=Math.max(4,Math.ceil(dur*48)),F=new Float32Array(n),A=new Float32Array(n);let w=0;for(let i=0;i<n;i++){const u=i/(n-1);w=w*.7+(rnd()-.5)*.09;F[i]=lerp(f,f2,u)*(1+w);A[i]=Math.sqrt(Math.max(0,sin(PI*u)))*(.3+.7*rnd())}A[0]=A[n-1]=0;
+  this.curve('triangle',F,A,vol*.55,dur,x);this.curve('sine',F.map(v=>v*2.76),A,vol*.18,dur,x);this.hiss(dur,vol*.6,Math.min(6000,f*3),0,x,{q:2})}
+ // Slower and lower: single jerks, heard through the body of the thing.
+ creak(dur=.4,vol=.2,x,f=520){const n=Math.max(4,Math.ceil(dur*30)),F=new Float32Array(n),A=new Float32Array(n),r=30+rnd()*12;for(let i=0;i<n;i++){const u=i/(n-1);F[i]=r*(1+.7*u)*(.8+.4*rnd());A[i]=Math.sqrt(Math.max(0,sin(PI*u)))*(.4+.6*rnd())}A[0]=A[n-1]=0;this.curve('sawtooth',F,A,vol,dur,x,[[f,7,2.6],[f*2.37,9,2.2],[f*4.1,8,1.2]])}
+ // A voice with a mouth that opens and closes.
+ meow(vol=.1,x,f=560,dur=.5){const n=24,F=new Float32Array(n),A=new Float32Array(n),M=new Float32Array(n),N=new Float32Array(n);for(let i=0;i<n;i++){const u=i/(n-1),o=sin(PI*Math.pow(u,.8));F[i]=f*(1+.24*sin(PI*Math.min(1,u*1.5))-.16*u)*(1+.008*sin(i*2.1));A[i]=Math.min(1,u*7)*Math.pow(1-u,.6);M[i]=620+900*o;N[i]=2300+500*o}A[n-1]=0;this.curve('sawtooth',F,A,vol,dur,x,[[M,3,1.5],[N,5,.6]])}
  scrape(x){for(let i=0;i<5;i++)this.hiss(.1,.24+rnd()*.1,620+rnd()*420,i*.07,x,{q:1.6});this.tone(170,.34,.075,'sawtooth',215,0,x)}
  rip(x){for(let i=0;i<9;i++)this.hiss(.034,.2+.022*i,1900+i*260,i*.023,x,{q:.9});this.click(.16,.225,x)}
  rattle(v=.2,x){if(!this.c||this.c.currentTime<(this.rt||0))return;this.rt=this.c.currentTime+.04;this.hiss(.022,v*(.6+rnd()*.8),1500+rnd()*2300,0,x,{q:2});if(rnd()<.4)this.tone(700+rnd()*900,.02,v*.3,'triangle',600,rnd()*.02,x)}
- motor(dur=.85,x){this.tone(94,dur,.12,'sawtooth',121,0,x);this.tone(188,dur,.06,'triangle',242,0,x);this.hiss(dur,.05,1300,0,x);this.click(.1,0,x)}
- splash(vol=.3,x){this.hiss(.26,vol,900,0,x,{f2:2600,att:.02});for(let i=0;i<5;i++)this.plip(vol*.3,x,.05+rnd()*.25)}
- plip(vol=.07,x,at=0){const f=520+rnd()*520;this.tone(f,.055,vol,'sine',f*1.9,at,x);this.tone(f*2.6,.02,vol*.25,'sine',f*2,at,x)}
- gurgle(dur=.8,vol=.08,x){for(let i=0;i<dur*11;i++){const f=150+rnd()*330;this.tone(f,.07,vol*(.5+rnd()*.5),'sine',f*1.5,i/11+rnd()*.05,x)}}
+ motor(dur=.85,x){this.tone(73.4,dur,.10,'sawtooth',110,0,x);this.tone(293.7,dur,.05,'triangle',440,0,x);this.tone(881,dur*.95,.018,'triangle',1318,.02,x);this.hiss(dur,.05,1300,0,x);this.click(.1,0,x)}
+ splash(vol=.3,x){this.hiss(.3,vol,800,0,x,{f2:2200,att:.02});this.hiss(.34,vol*.6,500,.07,x,{f2:320,att:.03})}
+ // one dull drop, only where there really is one
+ plip(vol=.07,x,at=0){const f=300+rnd()*140;this.tone(f,.06,vol,'sine',f*1.35,at,x);this.hiss(.03,vol*.7,1100,at,x)}
+ // water that goes through a neck: a flow that swells a few times, with some air in it
+ gurgle(dur=.8,vol=.08,x){const n=Math.max(1,Math.round(dur*4));for(let i=0;i<n;i++){const a=i*dur/n,f=130+rnd()*90;this.hiss(dur/n*1.5,vol*1.5,480+rnd()*260,a,x,{q:1.1,att:.05});this.tone(f,.11,vol*.9,'sine',f*1.25,a+rnd()*.03,x);this.tone(f*2.6,.06,vol*.3,'sine',f*3,a+.01,x)}}
  crackle(n=8,vol=.14,x){for(let i=0;i<n;i++)this.hiss(.006+rnd()*.012,vol*(.3+rnd()*.9),1500+rnd()*2600,rnd()*n*.045,x)}
  sizzle(dur=.5,vol=.12,x){this.hiss(dur,vol,5200,0,x,{q:.5});this.crackle(Math.ceil(dur*12),vol*.8,x)}
  sigh(dur=.9,vol=.25,x){this.hiss(dur,vol,3600,0,x,{f2:700,att:.03,q:.5});this.hiss(dur*.8,vol*.4,900,0,x,{f2:300,att:.03})}
@@ -4876,61 +4930,92 @@ GG.Sound=class{
  buzz(dur=.35,vol=.12,x){this.tone(100,dur,vol,'sawtooth',100,0,x);this.tone(100.7,dur,vol*.7,'square',100.7,0,x);this.crackle(Math.ceil(dur*16),vol,x)}
  pop(vol=.3,x){this.hiss(.05,vol,1300,0,x,{f2:500});this.tone(320,.06,vol*.6,'sine',110,0,x)}
  tick(vol=.03,x){const f=1700+rnd()*1500;this.tone(f,.05+rnd()*.05,vol,'sine',f*.995,0,x);this.tone(f*2.71,.02,vol*.4,'sine',f*2.71,0,x)}
- step(x){this.sd=!this.sd;const k=this.sd?1:1.12;this.tone(150*k,.055,.12,'sine',72,0,x);this.tone(410*k,.022,.05,'triangle',260,0,x);this.hiss(.045,.2,620*k+rnd()*160,.004,x);this.hiss(.02,.07,2600,.024,x)}
- // two calm notes, like a lift that would like some attention
- alarm(vol=.05,x=3.35){this.tone(587.3,.2,vol,'sine',587.3,0,x);this.tone(1174.6,.14,vol*.18,'sine',1174.6,0,x);this.tone(440,.3,vol,'sine',440,.21,x);this.tone(880,.2,vol*.18,'sine',880,.21,x)}
- mug(){this.bell(1174.7,.9,.075);this.bell(1760,1.1,.05,.09);this.hiss(.012,.07,5200)}
- fixed(){this.bell(587.3,.24,.07,0);this.bell(880,.5,.085,.085)}
- purr(){const c=this.c,t=this.go(.2,2,0);if(t===null)return;const s=c.createBufferSource(),q=c.createBiquadFilter(),a=c.createGain(),g=c.createGain(),o=c.createOscillator(),d=c.createGain();s.buffer=this.white;s.loop=true;q.type='lowpass';q.frequency.value=420;q.Q.value=1.4;a.gain.value=.5;o.type='triangle';o.frequency.value=25;d.gain.value=.5;o.connect(d);d.connect(a.gain);s.connect(q);q.connect(a);a.connect(g);g.connect(this.out(5.1));
+ step(x){this.sd=!this.sd;const k=this.sd?1:1.12;this.tone(150*k,.055,.10,'sine',72,0,x);this.tone(430*k,.026,.075,'triangle',270,0,x);this.hiss(.045,.24,680*k+rnd()*160,.004,x);this.hiss(.02,.08,2600,.024,x)}
+ exhaust(dur=.6,vol=.3,x,at=0){this.hiss(dur,vol,4200,at,x,{f2:1500,att:.006,q:.45});this.hiss(dur*.7,vol*.5,900,at,x,{f2:420,att:.01,q:.6});this.hiss(dur*1.7,vol*.16,5200,at+.03,x,{f2:3000,q:.6})}
+ // Warnings. Each kind has its own voice, so the ear knows where to go: a small fire bell, a boiler under pressure, a lonely
+ // battery lamp in the dark, and for all the rest two calm notes, like a lift that would like some attention.
+ alarm(vol=.05,x=3.35,kind='',at=0){
+  if(kind==='fire')for(let i=0;i<4;i++)this.bell(1174.7,.16,vol*.8,at+i*.095,-3.2);
+  else if(kind==='runaway'){this.felt(440,.5,vol*.9,at,x);this.felt(220,.5,vol*.7,at,x);this.felt(466.2,.6,vol*.9,at+.26,x);this.felt(233.1,.6,vol*.7,at+.26,x);this.hiss(.5,vol*.5,2600,at+.26,x,{att:.1})}
+  else if(kind==='board')this.bell(880,.14,vol*.9,at,-2.9);
+  else{this.tone(587.3,.2,vol,'sine',587.3,at,x);this.tone(1174.6,.14,vol*.22,'sine',1174.6,at,x);this.tone(440,.3,vol,'sine',440,at+.21,x);this.tone(880,.2,vol*.22,'sine',880,at+.21,x)}}
+ // A timer that is nearly empty: a dry wooden tick, at the place of the job.
+ tock(vol=.08,at=0,x,hi){const f=hi?1174.7:880;this.tone(f,.05,vol,'sine',f*.97,at,x);this.tone(f*2.42,.018,vol*.45,'sine',f*2.4,at,x);this.hiss(.009,vol*.8,2900,at,x)}
+ // One stroke of the feed pump: a soft push and a valve that lets go.
+ stroke(vol=.1,at=0){const to=this.mus;this.tone(98,.12,vol,'sine',66,at,0,to);this.tone(392,.05,vol*.34,'triangle',293.7,at,0,to);this.hiss(.11,vol*.5,850,at,0,{to,att:.02});this.hiss(.05,vol*.22,2300,at+.19,0,{to})}
+ mug(f=D5,at=0){this.bell(f*2,.8,.034,at,1.4)}
+ fixed(){this.felt(587.3,.3,.06,0);this.felt(880,.6,.065,.09)}
+ purr(){const c=this.c,t=this.go(.2,2,0);if(t===null)return;const s=c.createBufferSource(),q=c.createBiquadFilter(),a=c.createGain(),g=c.createGain(),o=c.createOscillator(),d=c.createGain();s.buffer=this.white;s.loop=true;q.type='lowpass';q.frequency.value=620;q.Q.value=1.4;a.gain.value=.5;o.type='triangle';o.frequency.value=25;d.gain.value=.5;o.connect(d);d.connect(a.gain);s.connect(q);q.connect(a);a.connect(g);g.connect(this.out(5.1));this.hiss(2,.05,1500,0,5.1,{att:.3});
   // breathing out and in
-  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.42,t+.25);g.gain.linearRampToValueAtTime(.05,t+.95);g.gain.linearRampToValueAtTime(.3,t+1.25);g.gain.linearRampToValueAtTime(.0001,t+2.1);o.frequency.setValueAtTime(25,t);o.frequency.linearRampToValueAtTime(21,t+1);o.frequency.linearRampToValueAtTime(27,t+1.3);o.start(t);o.stop(t+2.15);this.run(s,g,t,2.12)}
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.34,t+.25);g.gain.linearRampToValueAtTime(.05,t+.95);g.gain.linearRampToValueAtTime(.3,t+1.25);g.gain.linearRampToValueAtTime(.0001,t+2.1);o.frequency.setValueAtTime(25,t);o.frequency.linearRampToValueAtTime(21,t+1);o.frequency.linearRampToValueAtTime(27,t+1.3);o.start(t);o.stop(t+2.15);this.run(s,g,t,2.12)}
 
  // ---- everything that happened this frame
  on_(e){
   if(!this.c)return;const s=this.s,last=a=>s&&s[a]&&s[a].length?s[a][s[a].length-1].p[0]:undefined;
+  if(s&&s.focus&&HUSH.has(e.type)){if(e.type==='leak'||e.type==='fire')this.later.push(e);return}
   this.x0=e.p?e.p[0]:e.type in SPOT?SPOT[e.type]:e.type==='leak'?last('leaks')??0:e.type==='fire'?last('fires')??0:s?s.op.x:0;
-  if(e.type==='mug')this.mug();if(e.type==='fixed')this.fixed();if(e.type==='purr')this.purr();if(e.type==='order')this.click(.05);
-  if(e.type==='lost'&&!(GG.endings[e.ending]||{}).won)this.powerDown();
+  if(e.type==='mug')this.mugq=1;if(e.type==='fixed')this.fixed();if(e.type==='purr')this.purr();if(e.type==='order')this.click(.1);
+  if(e.type==='lost'&&!(GG.endings[e.ending]||{}).won)this.over();
   for(const k in GG.tasks){const q=GG.tasks[k].sounds;if(q&&q[e.type])q[e.type](this,e)}
  }
- powerDown(){this.thud(66,.6,.5,0,0);this.tone(220,2.4,.17,'sawtooth',44,0,0);this.tone(110,2.4,.1,'triangle',36,0,0);this.sigh(2.2,.2,0);for(let i=0;i<7;i++)this.tone(1500+rnd()*1500,.07,.035,'sine',1450,1.6+i*(.3+rnd()*.35),(rnd()-.5)*8)}
+ // It went wrong: the music stops on one low chord. The rest belongs to the ending; the generator runs down by itself.
+ over(){this.thud(62,.5,.24,0,0);this.felt(73.4,2.6,.11,.01,0);[146.8,220,349.2].forEach((f,i)=>this.felt(f,2.2-i*.3,.07-.012*i,.02+i*.03,0));this.sigh(1.3,.08,0)}
  owl(day=0){if(day>.02)return this.bird();[[0,.34],[.66,.26],[.96,.62]].forEach(([a,d])=>this.tone(372,d,.03,'sine',345,a,6.5,this.mus))}
  bird(){const x=3+rnd()*4,f=2500+rnd()*1300,n=2+Math.floor(rnd()*4);for(let i=0;i<n;i++)this.tone(f*(1+rnd()*.12),.07+rnd()*.05,.028,'sine',f*(rnd()<.5?1.32:.8),i*(.11+rnd()*.03),x)}
 
- // Sparse music: one low note a bar when all is well, more when it is not.
- pluck(f,vol,t){const a=t-this.c.currentTime;this.tone(f,1.5,vol,'triangle',f*.998,a,0,this.mus);this.tone(f*2,.7,vol*.42,'sine',f*2,a,0,this.mus);this.tone(f*3,.3,vol*.2,'sine',f*3,a,0,this.mus)}
+ // ---- music
+ // The low note, with overtones that a phone can play.
+ pluck(f,vol,a){const m=this.mus;this.tone(f,1.5,vol,'triangle',f*.998,a,0,m);this.tone(f*2,.9,vol*.5,'sine',f*2,a,0,m);this.tone(f*4,.6,vol*.26,'triangle',f*4,a,0,m);this.tone(f*6,.25,vol*.08,'sine',f*6,a,0,m)}
+ // The clock that is nearest to its end, when it is nearly empty: how far it is and where.
+ clock(s){let u=0,key=null,on=false;for(const k in s.clocks){const c=s.clocks[k],v=c.on?c.L?c.w/c.L:0:c.t/c.T;if(v>u){u=v;key=k;on=c.on}}if(u<.7)return null;const n=on?null:s.needs().find(n=>n.key===key);return {u,x:n?n.p[0]:s.op.x}}
+ // Sparse on purpose. A little tune of two or three notes that comes back once before it changes; under it the pump and a low
+ // note a bar. Haste (tr) adds low notes, a rub of half a tone and a bit of speed. A clock that is nearly empty ticks in time
+ // with it: once in two steps, then on every step, then twice. During the circuit board only the little tune is left.
  music(s,now){
-  if(this.mt<now)this.mt=now+.08;const tr=clamp((s.worst-.25)*1.35),D=.6;
-  while(this.mt<now+.3){const t=this.mt,i=this.ms%8,b=BARS[Math.floor(this.ms/8)%4],a=t-now,v=.105;
-   if(i===0)this.pluck(b[0],v,t);if(i===5&&rnd()<.45+tr)this.pluck(b[1],v*.7,t);
-   if(tr>.3&&i===3)this.pluck(b[0]*(tr>.75?1.0595:1),v*.62,t);if(tr>.62&&(i===2||i===6))this.pluck(b[1],v*.5,t);if(tr>.62)this.hiss(.03,.018+(i%2?0:.012),6200,a,0,{to:this.mus});
-   if((i===4&&rnd()<.42)||(i===6&&rnd()<.22+.5*tr))this.bell(b[2][Math.floor(rnd()*3)],1.9,.03,a,0,this.mus);
-   this.mt+=D*(1-.16*tr);this.ms++}
+  if(this.mt<now)this.mt=now+.08;const F=!!s.focus,want=F?0:clamp((s.worst-.45)*2);this.tr+=(want-this.tr)*(want>this.tr?.07:.035);
+  const tr=this.tr,pump=!F&&s.elec&&s.flame>.2?s.pumpSpeed??1:0,low=.034+.034*Math.min(1,s.power+.5*tr),al=F?[]:s.tasks.filter(t=>t.alarm&&t.alarm(s)).map(t=>t.name);if(!al.length)this.beeps=0;
+  while(this.mt<now+.3){const i=this.ms%8,a=this.mt-now,m=this.mus;
+   if(i===0){this.part=PARTS.find(p=>s.t<p.t);if(this.ms%16===0){const pick=()=>Math.floor(rnd()*4);this.motif=[[1+Math.floor(rnd()*2),pick()],[4,pick()],[6,pick()]].filter((_,j)=>j===1||rnd()<this.part.few)}}
+   const P=this.part||PARTS[0],b=P.b[Math.floor(this.ms/8)%P.b.length],top=j=>j<3?b[2][j]:b[2][0]*2;
+   if(!F){
+    if(i===0)this.pluck(b[0],low,a);if(this.ms%16===13)this.pluck(b[1],low*.7,a);
+    if(tr>.25&&(i===3||i===6))this.pluck(b[0],low*(.35+.4*tr),a);if(tr>.6&&i%2===1&&i!==3)this.pluck(b[0]*(i===7?1.0595:1),low*.5*tr,a);if(tr>.7&&i===4)this.felt(b[2][0]*1.0595,.9,.016*tr,a,0,m);
+    if(pump>.05&&(i===0||i===4))this.stroke(.055*Math.min(1,.4+.6*pump),a+(1-pump)*rnd()*.25);if(pump>.95&&P.D<.6&&i===2)this.stroke(.022,a)}
+   for(const [n,j] of this.motif||[])if(n===i)this.felt(top(j),1.5,F?.024:.026,a,0,m);
+   if(this.mugq&&!F){this.mugq=0;this.mug(b[2][2],a)}
+   const D=P.D*(1-.13*tr),c=F?null:this.clock(s);if(c){const v=.05+.24*(c.u-.7);if(c.u>.82||i%2===0)this.tock(v,a,c.x,i%4===0);if(c.u>.92)this.tock(v*.7,a+D/2,c.x)}
+   if(al.length&&i%4===2){this.alarm(.055*lerp(1,.45,clamp((this.beeps-2)/4)),3.35,al[this.beeps%al.length],a);this.beeps++}
+   this.mt+=D;this.ms++}
  }
  // Called every frame; playing is false on the title, in pause and at the end.
  update(s,playing){
   if(!this.c)return;const c=this.c,now=c.currentTime;this.s=s;const o=s.op,p=Math.floor(o.ph/PI);if(playing&&o.v>.5&&p!==this.lp0){this.lp0=p;this.step(o.x)}
   const over=s.state!=='play',live=this.on&&(playing||over);
+  if(s!==this.sim){this.sim=s;this.later=[];this.known={};this.tr=this.beeps=this.mugq=this.ms=0}
   // the clock of a sleeping sound card stands still, so waking it cannot wait for that clock
   if(!this.off&&c.state!=='running'){const w=performance.now();if(live&&!document.hidden&&w>(this.wk||0)){this.wk=w+400;this.wake()}return}
   if(now<this.nb)return;this.nb=now+.08;
   const k=playing?1:over?.7:0,L=this.L,q=(g,v,r=.2)=>g.setTargetAtTime(v,now,r),lv=(l,v,r)=>l.set(v,now,r);
   // paused or muted: fade out, then let the sound card sleep
   if(live)this.idle=0;else if(!this.off){this.idle=this.idle||now;if(now-this.idle>1.5)c.suspend().catch(()=>{})}
-  const lost=s.state==='lost'&&!(GG.endings[s.ending]||{}).won,fl=lost?.08:s.flame*(1+.5*(s.boost||0)),w=s.leaks||[],wt=w.filter(l=>l.kind==='water'),st=w.filter(l=>l.kind!=='water'),sum=a=>a.reduce((v,l)=>v+l.size,0),mid=a=>a.length?a.reduce((v,l)=>v+l.p[0]*l.size,0)/Math.max(.01,sum(a)):0;
+  // h: during the circuit board the trouble in the room keeps its voice down
+  const lost=s.state==='lost'&&!(GG.endings[s.ending]||{}).won,h=s.focus?.4:1,fl=(lost?.3:1)*s.flame*(1+.5*(s.boost||0)),w=s.leaks||[],wt=w.filter(l=>l.kind==='water'),st=w.filter(l=>l.kind!=='water'),sum=a=>a.reduce((v,l)=>v+l.size,0),mid=a=>a.length?a.reduce((v,l)=>v+l.p[0]*l.size,0)/Math.max(.01,sum(a)):0;
   // the fire breathes: two slow waves that never line up
-  const br=1+.17*sin(now*.83)+.1*sin(now*2.13+1);lv(L.fire,.42*fl*br*k);q(L.fire.f,120+190*fl*br);lv(L.roar,.30*fl*(2-br)*k);lv(L.crack,.46*(.25+.75*fl)*(fl>.05?1:.3)*k);
-  const S=sum(st),A=sum(wt),fi=s.fires||[],F=sum(fi);lv(L.steam,Math.min(.10,.06*S)*k);lv(L.steamLow,Math.min(.5,.3*S)*k);if(L.steam.p&&S){q(L.steam.p,mid(st)/9);q(L.steamLow.p,mid(st)/9)}
-  lv(L.water,Math.min(.5,.08*wt.length+.3*A)*k);if(L.water.p&&A)q(L.water.p,mid(wt)/9);lv(L.blaze,Math.min(.95,.75*F)*k);lv(L.blazeC,Math.min(1.6,1.2*F)*k);if(L.blaze.p&&F){q(L.blaze.p,mid(fi)/9);q(L.blazeC.p,mid(fi)/9)}
+  const br=1+.17*sin(now*.83)+.1*sin(now*2.13+1);lv(L.fire,.30*fl*br*k);q(L.fire.f,120+190*fl*br);lv(L.roar,.62*Math.pow(fl,.8)*(2-br)*k);q(L.roar.f,360+420*fl*br);lv(L.crack,.62*(.2+.8*Math.min(1,fl))*(fl>.05?1:0)*k);
+  const S=sum(st),A=sum(wt),fi=s.fires||[],F=sum(fi);lv(L.steam,Math.min(.11,.07*S)*k*h);lv(L.steamLow,Math.min(.5,.3*S)*k*h);if(L.steam.p&&S){q(L.steam.p,mid(st)/9);q(L.steamLow.p,mid(st)/9)}
+  const wa=Math.min(1,.25*wt.length+.75*A)*k*h;lv(L.water,.42*wa);q(L.water.f,820+170*sin(now*1.7)+90*sin(now*3.9+1));lv(L.waterHi,.05*wa);if(L.water.p&&A){q(L.water.p,mid(wt)/9);q(L.waterHi.p,mid(wt)/9)}lv(L.blaze,Math.min(.95,.75*F)*k*h);lv(L.blazeC,Math.min(1.7,1.4*F)*k*h);if(L.blaze.p&&F){q(L.blaze.p,mid(fi)/9);q(L.blazeC.p,mid(fi)/9)}
   lv(L.wind,.17*(1+.6*sin(now*.21)+.3*sin(now*.47+2))*k,.6);q(L.wind.f,360+130*sin(now*.17+1),.6);
-  const el=lost?0:s.elec;q(this.hum,(.012+.02*s.power)*el*k);const pw=el?s.power:0;q(this.gen,.055*pw*k,.5);this.rot.forEach(([f,r])=>q(f,(38+60*pw)*r,.9));
+  const pw=lost?s.ending==='turbine'?s.power:0:s.elec?s.power:0;q(this.hum,(.010+.012*Math.min(1,pw))*(s.elec||0)*k);q(this.gen,.13*Math.min(1.2,pw)*k,.5);this.rot.forEach(([f,r])=>q(f,(38+35.4*pw)*r,.9));
+  // steam: through the turbine it sings, through the bypass it only rushes
+  const V=s.valve||{gen:0,byp:0},go=lost&&s.ending!=='turbine'?0:Math.min(1.2,s.flame)*(s.p>.2?1:.3);lv(L.turb,1.5*pw*pw*k,.7);q(L.turb.f,300+580*pw,.9);lv(L.drive,.05*V.gen*go*k,.3);q(L.drive.f,1500+1100*pw,.6);lv(L.byp,.24*V.byp*go*k,.3);
   if(!k)return;
-  // small life of its own: metal that ticks when it cools, a drip, an owl
-  const cool=clamp((.7-fl)*2.2);if(now>this.tickAt){this.tickAt=now+(-Math.log(1-rnd()*.98))*lerp(5.5,.5,cool)+.12;this.tick(.012+rnd()*.022,-1.6+(rnd()-.5)*(rnd()<.3?9:1.6))}
-  if(now>this.dripAt){const l=wt[Math.floor(rnd()*wt.length)];this.dripAt=now+(l?.35+rnd()*.6:5+rnd()*8);this.plip(l?.07+.04*rnd():.034,l?l.p[0]:2.8)}
-  if(now>this.owlAt){this.owlAt=now+38+rnd()*30;if(!over)this.owl(GG.sky(s.t).day)}
-  // beacon: soft, and softer when it has been heard a few times
-  const al=playing&&s.tasks&&s.tasks.some(t=>t.alarm&&t.alarm(s));if(al){if(now>this.beepAt){this.beepAt=now+2.416;this.alarm(.055*lerp(1,.42,clamp((this.beeps++-2)/4)))}}else if(now>this.beepAt+3)this.beeps=0;
+  // the window: birds by day, an owl at night
+  if(now>this.owlAt){const day=GG.sky(s.t).day;this.owlAt=now+(day>.02?9+rnd()*16:30+rnd()*25);if(!over&&!s.focus)this.owl(day)}
+  if(playing&&!s.focus){
+   // what started during the fine work, and pins that are new
+   const e=this.later.shift();if(e&&s[e.type==='fire'?'fires':'leaks'].length)this.on_(e);
+   for(const n in s.clocks)if(!this.known[n]){this.known[n]=1;const T=GG.tasks[n.split(':')[0]],p=T.sounds&&T.sounds.newpin&&s.needs().find(q=>q.key===n);if(p)T.sounds.newpin(this,p.p[0])}
+   for(const n in this.known)if(!s.clocks[n])delete this.known[n]}
   if(playing)this.music(s,now);
  }
 };
@@ -4982,7 +5067,7 @@ const SAY={turn:()=>'Go round with your finger',swipe:p=>p.dir?'Drag along':p.ax
 const PHONE='<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M10.500 6h3M3.500 9.500v5M20.500 9.500v5"/></svg>';
 // A pin stands above its spot, except where that would cover something: above the ash drawer is the fire window.
 const below=n=>n.task==='ash'&&n.p[0]<0;
-const LABEL={start:'Light the burner',demi:'Demi water',runaway:'Overheating',oil:'Turbine oil',service:'Clean the burner',pump:'Feed pump',swapvalve:'Stuck valve',feed:'Pellets',ash:'Ash box',leak:'Leak',mop:'Floor',valve:'Valves',fire:'Fire',board:'Circuit board'};
+const LABEL={start:'Light the burner',demi:'Demi water',runaway:'Overheating',oil:'Turbine oil',service:'Clean the burner',pump:'Feed pump',swapvalve:'Stuck valve',feed:'Pellets',ash:'Ash box',leak:'Leak',mop:'Floor',valve:'Switch the valves',fire:'Fire',board:'Circuit board'};
 
 GG.LABEL=LABEL;
 GG.UI=class{
