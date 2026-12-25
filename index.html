@@ -367,7 +367,9 @@ class Sim{
   o.y=0;o.mode='idle';let b=0;if(!this.ending)for(const k in GG.endings){const e=GG.endings[k],v=e.dies&&fed?0:(e.score?e.score(this):0)*(this.seen[k]?1:1.3);if(v>b){b=v;this.ending=k}}
   const e=GG.endings[this.ending];if(e&&e.start)e.start(this);this.emit('lost',{ending:this.ending})}
  fix(k){delete this.mayShow[k];this.done[k]=(this.done[k]||0)+1;if(this.shift&&k in this.wear)this.wear[k]=Math.min(this.wear[k],.5);this.health=clamp(this.health+.045);this.emit('fixed',{k})}
- trigger(name,opt){const k=GG.tasks[name],ok=!!(this.home===null&&k&&k.trigger&&k.trigger(this,opt||{})!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
+ // With the burner off or still cold (the start, after the clean-out) nothing catches fire and there is no steam to leak, only water.
+ trigger(name,opt={}){const k=GG.tasks[name],cold=!this.lit||!this.warm;if(cold){if(name==='fire'||name==='leak'&&opt.kind==='steam')return false;if(name==='leak')opt={...opt,kind:'water'}}
+  const ok=!!(this.home===null&&k&&k.trigger&&k.trigger(this,opt)!==false);if(ok)this.todo=this.todo.filter(n=>n!==name);return ok}
  listed(name){return this.list.includes(name)}
  // A new list, so that every job keeps coming round: at the start, and then every ROUND seconds at the same pace.
  draw(budget=GG.BUDGET){
