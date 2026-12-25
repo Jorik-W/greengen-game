@@ -167,7 +167,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 </head>
 <body class="menu">
 <main id="game">
- <canvas id="view" aria-label="The boiler house"></canvas>
+ <canvas id="view" aria-label="The basement"></canvas>
  <div id="pins"></div>
  <div id="coach" aria-hidden="true"><i></i><i></i><b>Tap</b></div>
  <i id="lead"></i>
@@ -3201,7 +3201,7 @@ function catWalk(W){
 })();
 </script>
 <script>// Ending 'flood': the leak gives way for good. From that very spot a wave runs out to both sides, takes the operator along over
-// the nearest edge and leaves the boiler house full of water. The spot is the worst water leak, the broken pump or the tank.
+// the nearest edge and leaves the basement full of water. The spot is the worst water leak, the broken pump or the tank.
 // The height of the water is one formula, H below. The shader has the same one, so whatever floats really lies on the water.
 (()=>{const {sin,cos,exp,PI,max,min,hypot,sqrt,sign}=Math,sm=(a,b,x)=>{const t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
 const X0=-7.05,X1=7.25,ZB=-1.93,ZF=2.19,GROUND=-.86;      // edges of the slab, and the ground it stands on
@@ -3227,7 +3227,7 @@ const GLSL=`uniform float t,uAh,uBe,uCr,uSp,uRo,uSl,uRa,uSt;uniform vec2 src;
   return mix(a,uBe,b)+c+uSl*cos((p.x+7.05)*.4394)*cos(3.3*(t-4.1))+max(b,n)*uRo*(sin(p.x*1.7+t*3.1+p.y*.8)+.7*sin(p.x*2.9-t*4.2+p.y*2.1)+.5*sin(p.y*4.4+t*3.7-p.x*.9))-.012;}`;
 
 GG.ending('flood',{
- title:'High tide',line:'The boiler house now has a sea view.',len:7,
+ title:'High tide',line:'The basement now has a sea view.',len:7,
  icon:'<path d="M3 9.500c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 14.500c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 19.500c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
  // How much of the lost calm was water: open water leaks, water on the floor, a tank that is nearly empty.
  score(s){return .6*(s.blame.pump||0)+this.wet(s)},
@@ -3499,7 +3499,7 @@ GG.ending('slipped',{
 })();
 </script>
 <script>// Ending 'steamed': too many steam leaks. The joints give up one after the other, the room goes white, and when the
-// steam thins out from the top the boiler house turns out to be a very good sauna.
+// steam thins out from the top the basement turns out to be a very good sauna.
 (()=>{
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),sm=(a,b,v)=>{v=cl((v-a)/(b-a));return v*v*(3-2*v)},mix=(a,b,t)=>a+(b-a)*t;
 // When each joint goes, where it is, and where it blows. The pauses get shorter.
@@ -3513,7 +3513,7 @@ const spot=(S,x,y,z)=>{const c=GG.CAM,e=c.eye,f=c.tgt.map((v,i)=>v-e[i]),l=Math.
 
 GG.ending('steamed',{
  POPS,SWAP,SEAT,fog,
- title:'Well done',line:'The boiler house is now a sauna. Towels are extra.',len:7.2,
+ title:'Well done',line:'The basement is now a sauna. Towels are extra.',len:7.2,
  icon:'<path d="M5 20h14M7 20v-4h10v4"/><path d="M8 12.500c-1.600-1.800 1.600-3 0-5M12 12.500c-1.600-1.800 1.600-3 0-5.500M16 12.500c-1.600-1.800 1.600-3 0-5"/>',
  // the share of the leaks that was steam, and what escapes right now
  score(s){const w=s.leaks||[],st=w.filter(l=>l.kind==='steam').reduce((a,l)=>a+l.size,0),al=w.reduce((a,l)=>a+l.size,0);return al>0&&st>0?(s.blame.leak||0)*(.25+st/al)+.12*Math.min(2,s.steamLoss):0},
@@ -4637,7 +4637,7 @@ GG.Sound=class{
  bell(f=880,dur=.8,vol=.08,at=0,x,to){this.tone(f,dur,vol,'sine',f,at,x,to);this.tone(f*3.98,dur*.22,vol*.22,'sine',f*3.98,at,x,to)}
  click(vol=.15,at=0,x){this.hiss(.014,vol,3400,at,x);this.tone(1900,.012,vol*.4,'triangle',1200,at,x)}
 
- // ---- things in a boiler house
+ // ---- things in a basement
  clang(vol=.35,f=430,x){for(const [r,v,d] of [[1,1,.5],[2.32,.6,.34],[3.87,.42,.24],[5.21,.22,.14]])this.tone(f*r*(1+rnd()*.006),d,vol*.42*v,'sine',f*r,0,x);this.hiss(.03,vol*.5,3800,0,x);this.thud(f*.3,.08,vol*.4,0,x)}
  spanner(n=4,x){for(let i=0;i<n;i++){const a=i*.075+rnd()*.012;this.click(.2,a,x);this.tone(2100+rnd()*260,.05,.035,'sine',2000,a,x)}this.tone(1240,.22,.04,'sine',1235,n*.075,x)}
  squeak(dur=.35,vol=.07,x){const f=760+rnd()*240;for(let i=0;i<3;i++)this.tone(f*(1+i*.09),dur/3.2,vol*(1-i*.2),'triangle',f*(1.14+i*.09),i*dur/3,x);this.hiss(dur,vol*.6,2300,0,x)}
