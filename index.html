@@ -144,9 +144,11 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @keyframes rise { from { opacity: 0; transform: translateX(-6px); } }
 #card ul li { display: flex; align-items: center; gap: 5px; }
 #card ul li svg { width: clamp(20px, 3.6vh, 27px); height: auto; aspect-ratio: 1; }
-#card button { min-height: 46px; margin-top: 4px; padding: 10px 26px 12px; border-radius: 99px; background: #e8a33a; color: #1b1206; font-weight: 600; font-size: 18px; transition: transform .12s, background .15s; }
-@media (hover: hover) { #card button:hover { background: #f4b652; } }
-#card button:active { transform: scale(.96); }
+#card button, #card .btn { min-height: 46px; margin-top: 4px; padding: 10px 26px 12px; border-radius: 99px; background: #e8a33a; color: #1b1206; font-weight: 600; font-size: 18px; transition: transform .12s, background .15s; }
+@media (hover: hover) { #card button:hover, #card .btn:hover { background: #f4b652; } }
+#card button:active, #card .btn:active { transform: scale(.96); }
+#card .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+#card .btn small { font-size: 14px; opacity: .7; }
 @media (max-aspect-ratio: 13/10) { #card, #card.right { align-items: end; justify-items: start; background: linear-gradient(transparent 25%, rgba(9, 12, 17, .92) 78%); } }
 #card .row { display: flex; flex-wrap: wrap; gap: 8px 10px; width: max-content; max-width: 62vw; }
 #card .row .soft { padding-left: 18px; padding-right: 18px; }
@@ -5201,10 +5203,10 @@ function title(){aside='left';if(mode!=='title'){uncut();rest()}ui.card(`<div cl
 // Whoever has found every ending gets a moving picture: the operator at work without end (tools/reward.mjs makes it). Until
 // then nothing tells of it. It is a file of its own beside the page. was: opened with the button Reward, not right after the last ending.
 const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},buttons=t=>`<div class="row"><button data-go="start">${t}</button>${all()?'<button class="soft" data-go="reel">Reward</button>':''}</div>`;
-const REEL=(window.GG_ASSETS?'':'assets/')+'greengen-loop.mp4';let was=null,replay=null;
-function reel(last=''){if(replay||dip){uncut();rest()}ui.card(`<div class="reel"><video src="${REEL}" width="1280" height="720" autoplay loop muted playsinline disablepictureinpicture aria-label="The operator does one job after the other"></video><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><button class="soft" data-go="${was?'title':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
+const REEL=(window.GG_ASSETS?'':'assets/')+'greengen-loop.mp4',KEEP=REEL.replace('.mp4','.webp');let was=null,replay=null;
+function reel(last=''){if(replay||dip){uncut();rest()}ui.card(`<div class="reel"><video src="${REEL}" width="1280" height="720" autoplay loop muted playsinline disablepictureinpicture aria-label="The operator does one job after the other"></video><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><a class="btn" href="${KEEP}" download="greengen-the-game.webp">Download<small>57 MB</small></a><button class="soft" data-go="${was?'title':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
  const c=$('#card .reel'),v=c.querySelector('video');v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{});
- v.onerror=()=>{c.querySelector('p').textContent=location.protocol==='file:'?'The moving picture is a file of its own. Keep greengen-loop.mp4 next to the game.':'The moving picture did not load. Try again later.';c.classList.add('bare');v.remove()}}
+ v.onerror=()=>{c.querySelector('p').textContent=location.protocol==='file:'?'The moving picture is a file of its own. Keep greengen-loop.mp4 next to the game.':'The moving picture did not load. Try again later.';c.classList.add('bare');v.remove();c.querySelector('.btn').remove()}}
 // A tap on the badge of an ending that was found plays it behind the card, which stays where it is; then the room is quiet
 // again. Any hour of the day, with what belongs to the scene. Nothing of it is counted or kept.
 function again(name){snd.start();ui.playing(name);cut(()=>{const s=sim=new GG.Sim({shift:true,seed:Date.now()&0xffffff});replay=name;mode='end';endT=0;paused=false;held=pend=null;
