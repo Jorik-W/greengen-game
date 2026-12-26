@@ -4583,8 +4583,10 @@ GG.Actor=class{
   if(h.k==='yawn'){const w=ease(u/.8)*ease((D-u)/.6);P.hp=mix(P.hp,-.42,w);P.lean=mix(P.lean,-.12,w);P.shut=max(P.shut||0,.95*w);P.brow=w;P.hyaw*=1-w;to('L',[-.30-.06*w,.5+.72*w,.02]);to('R',[.05,1.10,.19])}
   if(h.k==='back'){P.lean=-.17*q;P.hz=.05*q;to('L',[-.15,.5,-.14]);to('R',[.15,.5,-.14]);P.hp=-.35*q;P.shut=u>.6&&u<1.8?1:0}
  }
- // Target pose for the current job.
+ // Target pose for the current job. A job that ends during its own update has the next one in o.game already, while o.mode
+ // still names the old one: that pose then gets no game, never the one of another job.
  pose(o,sim,t,dt){
+  if(o.game&&GG.games[o.mode]&&o.game.k!==o.mode)o={...o,game:null};
   const P={hx:0,hy:0,hz:0,lean:.02,roll:0,twist:0,hp:0,hyaw:0,rx:0,ry:0,rz:0,L:[-.225,.465,.05],R:[.225,.465,.05],fl:[-.1,.055,.02],fr:[.1,.055,-.01],rate:14},own=GG.poseOf(o.mode),job=o.job?o.job.id.split(':')[0]:'';
   if(o.mode!=='idle'){this.it=0;this.hab=null;this.next=2.2+random()*2}
   if(own){P.hy=sin(t*2.1)*.005;own(P,o,sim,t,this);if(o.v>.5&&o.y<.02&&P.steps!==false&&o.mode!=='tread')this.gait(P,.37,.06,.95)}
@@ -4621,6 +4623,11 @@ GG.Actor=class{
   P.L=[mix(-.215,-.135,s),mix(.44,.36,s),mix(.07,.25,s)];P.R=[mix(.215,.135,s),mix(.44,.36,s),mix(.07,.25,s)];P.fl=[-.12,.055,mix(.02,.26,s)];P.fr=[.12,.055,mix(-.01,.30,s)];P.hat=null;
  }
 
+ // A value that is no number would stay so for ever and take the head or an arm away: then the last good one comes back.
+ heal(){const p=this.p,ok=this.ok||(this.ok={}),fin=Number.isFinite;
+  for(const k in p){const v=p[k];if(typeof v==='number'){if(fin(v))ok[k]=v;else p[k]=ok[k]||0}else if(fin(v.x+v.y+v.z))(ok[k]||(ok[k]=V())).copy(v);else if(ok[k])v.copy(ok[k])}
+  for(const k in this.sp)if(!fin(this.sp[k].v))this.sp[k].v=0;if(fin(this.dir))ok.dir=this.dir;else this.dir=ok.dir||0}
+
  update(sim,dt,t,ev){
   const o=sim.op,p=this.p;this.pulse=GG.damp(this.pulse,0,8,dt);if(ev)this.pulse=1;
   // the figure follows the rules with a little mass
@@ -4638,7 +4645,7 @@ GG.Actor=class{
   const k=1-Math.exp(-P.rate*dt),D=P.direct;this.dw=GG.damp(this.dw,D&&P.feet?1:0,D?22:16,dt);this.dh=GG.damp(this.dh,D&&P.hands?1:0,D?22:16,dt);
   for(const [a,e] of [['fl','al'],['fr','ar']]){const q=P[a];p[a].lerp(this.A.set(q[0],q[1],q[2]),k);p[e]+=((q[3]||0)-p[e])*k;if(D&&P.feet){p[a].lerp(D[a],this.dw);p[e]=mix(p[e],D[e],this.dw)}}
   for(const a of ['L','R']){const q=P[a];p[a].lerp(this.A.set(q[0],q[1],q[2]),k);if(D&&P.hands&&!(a==='R'&&P.keepR))p[a].lerp(D[a],this.dh)}
-  this.sy=GG.damp(this.sy,o.stool||0,14,dt);
+  this.sy=GG.damp(this.sy,o.stool||0,14,dt);this.heal();
 
   this.g.position.y=o.y+this.sy;this.g.rotation.y=this.dir;this.s.rotation.x=p.rx;this.s.position.set(0,p.ry,p.rz*this.sc);
   // the hip can not be higher than the standing leg is long
@@ -4646,7 +4653,7 @@ GG.Actor=class{
   const b=this.body;b.position.set(p.hx,hip,p.hz);b.rotation.set(p.lean,p.twist,p.roll+bank);const br=1+.012*sin(t*2.1);b.scale.set(1,1,br);b.updateMatrix();
   // face
   this.head.rotation.set(p.hp,p.hyaw,-.3*bank);this.bl-=dt;if(this.bl<0)this.bl=1.5+random()*3.5;const shut=max(P.shut||0,this.bl<.12?.9:0);this.eyes.scale.y=max(.12,1-shut);this.eyes.position.x=GG.damp(this.eyes.position.x,GG.clamp(p.hyaw*.012,-.01,.01),10,dt);this.brow=GG.damp(this.brow||0,P.brow||0,14,dt);this.brows.position.y=.086+.016*this.brow-.006*shut;
-  {const H=P.hat,q=this.hq||(this.hq=[0,0,0]);for(let i=0;i<3;i++)q[i]=H&&abs(H[i]-q[i])>.5?H[i]:H&&H[0]>.1?H[i]:GG.damp(q[i],H?H[i]:0,i===2&&!H?30:14,dt);if(!H&&q[2]>3)q[2]=0;this.hat.position.set(0,.095+q[0],-.004+q[1]);this.hat.rotation.x=-.13+q[2];const l=sim.elec===0?1:0;if(this.ll!==l){this.ll=l;this.lamp.material.color.setRGB(...(l?[4,3.3,2.2]:[.22,.23,.22]))}}
+  {const H=P.hat,q=this.hq||(this.hq=[0,0,0]);for(let i=0;i<3;i++)q[i]=H&&abs(H[i]-q[i])>.5?H[i]:H&&H[0]>.1?H[i]:GG.damp(q[i],H?H[i]:0,i===2&&!H?30:14,dt);if(!Number.isFinite(q[0]+q[1]+q[2]))q.fill(0);if(!H&&q[2]>3)q[2]=0;this.hat.position.set(0,.095+q[0],-.004+q[1]);this.hat.rotation.x=-.13+q[2];const l=sim.elec===0?1:0;if(this.ll!==l){this.ll=l;this.lamp.material.color.setRGB(...(l?[4,3.3,2.2]:[.22,.23,.22]))}}
   // arms: elbows hang down and back, not out
   const A=this.arms,H=this.hand;for(const i of [0,1]){const q=i?1:-1,hd=i?p.R:p.L,r=this.A.set(q*.178,.355,0).applyMatrix4(b.matrix),up=GG.clamp((hd.y-r.y)*2.2);this.ik(A[i],r,hd,L1,A2,q*mix(.16,.62,up),-.8,mix(-.72,-.25,up),H[i]);A[i].f.position.copy(H[i]);A[i].f.quaternion.copy(A[i].b.quaternion)}
   // legs: knees forward and a touch outward
