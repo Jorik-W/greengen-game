@@ -2572,7 +2572,7 @@ GG.task('service',D);
 <script>// Shared by the two repairs (pump.js and swapvalve.js): bolts, spanner, parts crate and the part that is swapped.
 // A repair has a record d: on (broken), t, r (0 old part in place, 1 taken off, 2 new part in place), b (4 bolts, 1 tight),
 // at (where the new part was dropped, or null), used (the crate is empty), old (the old part lies on the floor).
-// No two repairs are the same (deal): crank or spanner, four bolts or two and something extra, and more in pump.js and swapvalve.js.
+// No two repairs are the same (deal): four bolts or two and something extra, and more in pump.js and swapvalve.js.
 (()=>{const {sin,cos,PI,abs,max,min}=Math,TAU=PI*2;
 const S=GG.swap={
  CRATE:[4.95,1.2],                                   // where the operator stands to take a part out of the crate
@@ -2583,9 +2583,10 @@ const S=GG.swap={
  fresh:()=>({on:false,t:0,r:0,b:[1,1,1,1],at:null,used:false,old:false,press:0,shut:0}),
  busy:s=>s.pumpJob.on||s.valveJob.on,
  // A broken part, and what the repair will be like. extra: 0 nothing (then it has four bolts), 1 or 2, never the same as the last time,
- // also not in the next shift (sim.last is kept by the page); off and tight: 0 crank, 1 spanner; alt: another way for one of the steps.
- deal(s,old,name){const k=name+'way',was=s.last[k],extra=was===undefined?Math.floor(s.rnd()*3):(was+1+Math.floor(s.rnd()*2))%3,flip=()=>s.rnd()<.5?1:0,off=flip();s.last[k]=extra;s.news=1;
-  const b=extra?[1,0,1,0]:[1,1,1,1],i=extra?2*Math.floor(s.rnd()*2):Math.floor(s.rnd()*4);return {...S.fresh(),old,on:true,extra,off,tight:1-off,alt:flip(),b,hard:s.rnd()<.8?i:-1}},
+ // also not in the next shift (sim.last is kept by the page); alt: another way for one of the steps.
+ // Each repair has its own tool: the pump always the crank, the valve always the spanner.
+ deal(s,old,name){const k=name+'way',was=s.last[k],extra=was===undefined?Math.floor(s.rnd()*3):(was+1+Math.floor(s.rnd()*2))%3,alt=s.rnd()<.5?1:0;s.last[k]=extra;s.news=1;
+  const b=extra?[1,0,1,0]:[1,1,1,1],i=extra?2*Math.floor(s.rnd()*2):Math.floor(s.rnd()*4);return {...S.fresh(),old,on:true,extra,alt,b,hard:s.rnd()<.8?i:-1}},
  // The bolts that still have to be tightened on the new part: with two of them the others are in already.
  bolts4:d=>d.extra?[0,1,0,1]:[0,0,0,0],
  mine:(s,id)=>!!s.op.job&&s.op.job.id===id,
@@ -2745,14 +2746,13 @@ GG.task('pump',{
  end:'flood',
  needs(s,put){const d=s.pumpJob;if(d.on)put('pump',[-.02,2.15,.2])},
  plan(s){const d=s.pumpJob;if(!d.on)return null;const st=[];
-  if(d.r===0)st.push({go:SPOT,face:PI},{act:'swapclose',t:.45,then:q=>{q.pumpJob.shut=1}},{game:d.off?'pumpundo2':'pumpundo'},{go:SPOT,face:PI},...(d.extra===1?[{game:'pumprock'}]:[]),{act:'swapdrop',t:.4,then:q=>{const e=q.pumpJob;e.r=1;e.old=true;e.b=[0,0,0,0];q.emit('partdrop',{k:'pump'})}});
+  if(d.r===0)st.push({go:SPOT,face:PI},{act:'swapclose',t:.45,then:q=>{q.pumpJob.shut=1}},{game:'pumpundo'},{go:SPOT,face:PI},...(d.extra===1?[{game:'pumprock'}]:[]),{act:'swapdrop',t:.4,then:q=>{const e=q.pumpJob;e.r=1;e.old=true;e.b=[0,0,0,0];q.emit('partdrop',{k:'pump'})}});
   if(d.r<2)st.push(...X.fetch(d,'pump'),{go:SIDE,face:LOOK},{game:d.alt?'pumpturn':'pumpfit'});
-  st.push({go:SPOT,face:PI},{game:d.tight?'pumptight':'pumptight2'},{go:SPOT,face:PI},...(d.extra===2?[{game:'pumpair'}]:[]),{act:'swapopen',t:.35,then:q=>{Object.assign(q.pumpJob,{on:false,r:0,shut:0,used:true,b:[1,1,1,1]});q.pumpSpeed=1;q.genCool=0;q.lastPump=q.t;q.fix('pump')}});return st},
+  st.push({go:SPOT,face:PI},{game:'pumptight'},{go:SPOT,face:PI},...(d.extra===2?[{game:'pumpair'}]:[]),{act:'swapopen',t:.35,then:q=>{Object.assign(q.pumpJob,{on:false,r:0,shut:0,used:true,b:[1,1,1,1]});q.pumpSpeed=1;q.genCool=0;q.lastPump=q.t;q.fix('pump')}});return st},
  carry:'pump',
  onDrop(s,o){X.drop(s.pumpJob,o)},
  games:{
-  pumpundo:X.crank('pumpJob',AT,{off:1,part:W0}),pumpundo2:X.lever('pumpJob',AT,{off:1,part:W0}),
-  pumptight:X.lever('pumpJob',AT,{part:W0}),pumptight2:X.crank('pumpJob',AT,{part:W0}),
+  pumpundo:X.crank('pumpJob',AT,{off:1,part:W0}),pumptight:X.crank('pumpJob',AT,{part:W0}),
   // Rusted in: rock it to and fro. x: where it leans, -1..1; rk of the repair: how loose it is.
   pumprock:{hold:'early',
    start(s,g){g.x=0;g.v=s.pumpJob.rk||0;g.say=0},
@@ -2791,7 +2791,7 @@ GG.task('pump',{
   },
  },
  poses:{...X.poses,
-  pumpundo:X.workPose(W0,'pumpJob'),pumptight:X.workPose(W0,'pumpJob'),pumpundo2:X.workPose(W0,'pumpJob'),pumptight2:X.workPose(W0,'pumpJob'),
+  pumpundo:X.workPose(W0,'pumpJob'),pumptight:X.workPose(W0,'pumpJob'),
   pumprock(P,o,s,t){const g=o.game;if(!g||g.v===undefined)return;const x=g.x,k=.04*g.v;P.hy=-.12;P.lean=.24-.06*abs(x);P.roll=-.10*x;P.hx=.05*x;P.rate=34;P.look=W0.p;P.shut=.5*(1-g.v);P.L=X.loc(o,[-.33,1.45+x*(.05+k),.34]);P.R=X.loc(o,[.29,1.45-x*(.05+k),.34]);P.fl=[-.17,.055,.1];P.fr=[.17,.055,-.12]},
   pumpturn(P,o,s,t){GG.tasks.pump.poses.pumpfit(P,o,s,t);const g=o.game;if(g&&g.a!==undefined){P.R=X.loc(o,[.10+.2*cos(g.a),1.40-.2*sin(g.a),.80]);P.L=X.loc(o,[.10-.2*cos(g.a),1.40+.2*sin(g.a),.62]);P.roll=.08*sin(g.a)}},
   pumpair(P,o,s,t){const g=o.game,v=g&&g.v||0;P.hy=-.06;P.lean=.14-.10*v;P.hp=.05;P.hyaw=.25*v;P.look=v>.3?null:[-.02,1.7,.3];P.brow=v;P.shut=.3*v;P.R=X.loc(o,[.02,1.70,.36+.02*sin(t*30)*v]);P.L=[-.26,.52,.1]},
@@ -2845,10 +2845,10 @@ GG.task('swapvalve',{
  needs(s,put){const d=s.valveJob;if(d.on)put('swapvalve',[.2,3.95,.2])},
  plan(s){const d=s.valveJob;if(!d.on)return null;const st=[],up=[{go:[X.VSPOT[0],X.VSPOT[1]+X.FOOT],face:PI},{game:'swapup'}],down={game:'swapdown'};
   const scrape={game:'swapvalvescrape'};
-  if(d.r===0){st.push(...up);if(!d.shut)st.push({game:d.alt?'swapvalvehit':'swapvalvewheel'});st.push({game:d.off?'swapvalveundo':'swapvalveundo2'},{act:'swapdrop',t:.4,then:q=>{const e=q.valveJob;e.r=1;e.old=true;e.b=[0,0,0,0];q.emit('partdrop',{k:'swapvalve'})}},...(d.extra===2?[scrape]:[]),down)}
+  if(d.r===0){st.push(...up);if(!d.shut)st.push({game:d.alt?'swapvalvehit':'swapvalvewheel'});st.push({game:'swapvalveundo'},{act:'swapdrop',t:.4,then:q=>{const e=q.valveJob;e.r=1;e.old=true;e.b=[0,0,0,0];q.emit('partdrop',{k:'swapvalve'})}},...(d.extra===2?[scrape]:[]),down)}
   else if(d.r===1&&d.extra===2&&!d.clean)st.push(...up,scrape,down);
   if(d.r<2)st.push(...X.fetch(d,'genvalve'),...up,d.extra===1?{game:'swapvalveseat'}:{act:'swapseat',t:.4,then:seat});else st.push(...up);
-  st.push({game:d.tight?'swapvalvetight2':'swapvalvetight'},{act:'swapdone',t:.25,then:q=>{Object.assign(q.valveJob,{on:false,r:0,shut:0,used:true,b:[1,1,1,1]});q.genCool=0;q.lastJam=q.t;q.fix('swapvalve')}},down);return st},
+  st.push({game:'swapvalvetight'},{act:'swapdone',t:.25,then:q=>{Object.assign(q.valveJob,{on:false,r:0,shut:0,used:true,b:[1,1,1,1]});q.genCool=0;q.lastJam=q.t;q.fix('swapvalve')}},down);return st},
  carry:'genvalve',
  onDrop(s,o){X.drop(s.valveJob,o)},
  games:{
@@ -2890,14 +2890,14 @@ GG.task('swapvalve',{
     g.ok=good?g.ok+dt:max(0,g.ok-2*dt);if(g.ok>.55){seat(s);s.advance()}},
    prompt:(s,g)=>({kind:'aim',x:g.x,y:g.y,ok:g.ok>0,word:g.ok>0?'Hold':'Line up',hint:'Drag it into the middle',at:AT}),
    finger:(s,g)=>({swipe:[max(-.4,min(.4,-g.x)),max(-.4,min(.4,-g.y))]})},
-  swapvalveundo:X.lever('valveJob',AT,{off:1,p:W0.p,part:W0}),swapvalveundo2:X.crank('valveJob',AT,{off:1,p:W0.p,part:W0}),
+  swapvalveundo:X.lever('valveJob',AT,{off:1,p:W0.p,part:W0}),
   swapup:X.step(true),swapdown:X.step(false),
-  swapvalvetight:X.crank('valveJob',AT,{part:W0}),swapvalvetight2:X.lever('valveJob',AT,{part:W0}),
+  swapvalvetight:X.lever('valveJob',AT,{part:W0}),
  },
  poses:{
   // Both hands on the rim; they take a new hold in turns, so one is always there. Stiff: the whole body hangs in it.
   swapvalvewheel(P,o,s,t,A){const g=o.game;if(!g||g.w===undefined)return;const st=g.free?0:min(1,g.eff/GRIP),span=1.5,m=v=>((v%span)+span)%span-span/2,a=-m(g.w),b=-m(g.w+span/2),R=.2,w=[.2,3.05,.5],sh=st*.02*sin(t*43);P.lean=.24+.1*st+sh;P.hp=-.35+.1*st;P.roll=.16*st-.05*a;P.twist=-.22*st;P.hy=-.04*st;P.rate=40;P.shut=.6*st;P.brow=g.kick||0;P.hx=.15;P.look=w;P.R=X.loc(o,[w[0]+R*Math.cos(b+PI),w[1]+R*sin(b+PI),w[2]]);P.L=X.loc(o,[w[0]+R*Math.cos(a),w[1]+R*sin(a),w[2]]);X.onSteps(P,A,o)},
-  swapvalveundo:X.workPose(W0,'valveJob'),swapvalvetight:X.workPose(W0,'valveJob'),swapvalveundo2:X.workPose(W0,'valveJob'),swapvalvetight2:X.workPose(W0,'valveJob'),
+  swapvalveundo:X.workPose(W0,'valveJob'),swapvalvetight:X.workPose(W0,'valveJob'),
   swapvalvehit(P,o,s,t,A){const g=o.game;if(!g||g.hit===undefined)return;const k=blow(g.hit),q=swing(k);P.lean=.10+.14*k;P.roll=-.10+.16*k;P.twist=.22-.4*k;P.hx=.10;P.rate=60;P.look=W0.p;P.shut=k>.5?.8:0;P.brow=1-k;P.R=X.loc(o,q.h);P.L=X.loc(o,[-.04,2.86,.36]);X.onSteps(P,A,o)},
   swapvalvescrape(P,o,s,t,A){const g=o.game;if(!g||g.v===undefined)return;const q=blade(g);P.lean=.2;P.hp=-.12;P.hx=.12+(g.v<.5?-.06:.04);P.rate=40;P.look=q;P.R=X.loc(o,[q[0]+.05,q[1]-.10,q[2]+.12]);P.L=X.loc(o,[g.v<.5?.44:-.04,3.05,.2]);X.onSteps(P,A,o)},
   swapvalveseat(P,o,s,t,A){const g=o.game;if(!g||g.y===undefined)return;const [x,y]=held(g);P.lean=.16;P.hx=.13+.05*g.x;P.hp=-.1;P.roll=-.06*g.x;P.rate=40;P.shut=.3;P.R=X.loc(o,[x-.22,y-.10,.56]);P.L=X.loc(o,[x+.22,y-.10,.56]);X.onSteps(P,A,o)},
