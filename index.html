@@ -4860,7 +4860,7 @@ GG.World=class{
    does not, and the electronics beep in the same scale. There is no music and no piano (the user does not want it), only in the
    happy ending a tune on bells. The pump keeps the beat of the room.
    The machine comes first: the fire, the turbine that spins up and down, steam through the valves. No dripping, trickling or
-   ticking in the background (the user hates it): running water is a soft rush, never a row of small drops.
+   ticking in the background (the user hates it). Only a real water leak drips, and a steam leak whistles like a kettle.
    A phone plays nothing below about 300 Hz, so every low sound also has something small higher up.
    sounds:{newpin(a,x)}  what a job sounds like when its pin appears, for jobs whose trouble makes no sound of its own. */
 (()=>{const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,{sin,exp,PI,random:rnd}=Math;
@@ -4909,13 +4909,15 @@ GG.Sound=class{
    return {f:fl&&fl.frequency,p:p&&p.pan,set(v,now,r=.2){if(v>4e-4){z=0;if(!on){on=1;s.connect(e)}}else if(on){v=0;z=z||now;if(now-z>1.6){on=0;s.disconnect()}}if(on)g.gain.setTargetAtTime(v,now,r)}}};
   this.L={fire:loop(brown,'lowpass',190,.4,-1.6),roar:loop(flame,'lowpass',900,.3,-1.6),crack:loop(crack,null,0,0,-1.6),steam:loop(this.white,'bandpass',4600,.45,0),steamLow:loop(brown,'bandpass',1500,.5,0,1.7),water:loop(brown,'bandpass',900,.6,0,1.5),waterHi:loop(this.white,'bandpass',2100,.7,0),
    // the blades of the turbine, the steam that drives it, and the steam that goes round it through the bypass
-   turb:loop(this.white,'bandpass',900,9,1.7),drive:loop(this.white,'bandpass',2400,.5,1.5,.9),byp:loop(brown,'bandpass',1100,.6,.2,1.6),blaze:loop(flame,'lowpass',1500,.4,0,1.15),blazeC:loop(crack,'highpass',500,.5,0,1.45),wind:loop(brown,'bandpass',420,1.1,5,.8)};
+   turb:loop(this.white,'bandpass',900,9,1.7),drive:loop(this.white,'bandpass',2400,.5,1.5,.9),byp:loop(brown,'bandpass',1100,.6,.2,1.6),blaze:loop(flame,'lowpass',1500,.4,0,1.15),blazeC:loop(crack,'highpass',500,.5,0,1.45),wind:loop(brown,'bandpass',420,1.1,5,.8),kettle:loop(this.white,'bandpass',1500,14,0)};
   // mains hum and the generator, whose pitch follows the power
   const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;lp.connect(this.bed);
   const osc=(f,v,to,type='sine')=>{const o=c.createOscillator();o.type=type;o.frequency.value=f;slow(o.frequency);o.connect(G(v,to));o.start();return o.frequency};
   const hm=G(0,lp);this.hum=hm.gain;osc(50,.45,hm);osc(100,.42,hm);osc(200.6,.17,hm);
   const gn=G(0,lp);this.gen=gn.gain;this.rot=[[1,.4,'triangle'],[2.005,.26,'sine'],[4.01,.16,'sine'],[5.98,.06,'sine'],[8,.16,'sine'],[16.03,.15,'sine']].map(([r,v,ty])=>[osc(60*r,v,gn,ty),r]);
-  this.t0=c.currentTime;this.nb=this.t0;this.owlAt=this.t0+6;this.beeps=0;this.mt=this.t0+1.2;this.ms=0;this.tr=0;this.mugq=0;this.sim=null;
+  // the kettle: a whistle of two notes that rub, a trembling breath in it, and noise around the same pitch (L.kettle)
+  const kp=c.createStereoPanner?c.createStereoPanner():G(1);kp.connect(this.bed);const kg=G(0,kp),kf=[[1,.6],[1.013,.34],[2.01,.13]].map(([r,v])=>[osc(900*r,v,kg),r]),sh=G(9);osc(6.3,1,sh);kf.forEach(([p])=>sh.connect(p));this.ket={g:kg.gain,f:kf,p:kp.pan};
+  this.drops={};this.t0=c.currentTime;this.nb=this.t0;this.owlAt=this.t0+6;this.beeps=0;this.mt=this.t0+1.2;this.ms=0;this.tr=0;this.mugq=0;this.sim=null;
  }
  buf(sec,ch,fill){const c=this.c,b=c.createBuffer(ch,Math.floor(sec*c.sampleRate),c.sampleRate);for(let i=0;i<ch;i++)fill(b.getChannelData(i),i);return b}
  // Echo of a small brick room: a few early reflections and a tail that gets darker.
@@ -4963,8 +4965,8 @@ GG.Sound=class{
  rattle(v=.2,x){if(!this.c||this.c.currentTime<(this.rt||0))return;this.rt=this.c.currentTime+.04;this.hiss(.022,v*(.6+rnd()*.8),1500+rnd()*2300,0,x,{q:2});if(rnd()<.4)this.tone(700+rnd()*900,.02,v*.3,'triangle',600,rnd()*.02,x)}
  motor(dur=.85,x){this.tone(73.4,dur,.10,'sawtooth',110,0,x);this.tone(293.7,dur,.05,'triangle',440,0,x);this.tone(881,dur*.95,.018,'triangle',1318,.02,x);this.hiss(dur,.05,1300,0,x);this.click(.1,0,x)}
  splash(vol=.3,x){this.hiss(.3,vol,800,0,x,{f2:2200,att:.02});this.hiss(.34,vol*.6,500,.07,x,{f2:320,att:.03})}
- // one dull drop, only where there really is one
- plip(vol=.07,x,at=0){const f=300+rnd()*140;this.tone(f,.06,vol,'sine',f*1.35,at,x);this.hiss(.03,vol*.7,1100,at,x)}
+ // A drop that falls in a puddle: a small slap, then the bubble it leaves, whose note jumps up. Now and then a second one.
+ plip(vol=.07,x,at=0){const f=520+rnd()*330;this.hiss(.014,vol*.8,2600,at,x);this.tone(f,.085,vol,'sine',f*1.75,at+.012,x);if(rnd()<.35)this.tone(f*1.5,.05,vol*.4,'sine',f*2.5,at+.075+rnd()*.03,x)}
  // water that goes through a neck: a flow that swells a few times, with some air in it
  gurgle(dur=.8,vol=.08,x){const n=Math.max(1,Math.round(dur*4));for(let i=0;i<n;i++){const a=i*dur/n,f=130+rnd()*90;this.hiss(dur/n*1.5,vol*1.5,480+rnd()*260,a,x,{q:1.1,att:.05});this.tone(f,.11,vol*.9,'sine',f*1.25,a+rnd()*.03,x);this.tone(f*2.6,.06,vol*.3,'sine',f*3,a+.01,x)}}
  crackle(n=8,vol=.14,x){for(let i=0;i<n;i++)this.hiss(.006+rnd()*.012,vol*(.3+rnd()*.9),1500+rnd()*2600,rnd()*n*.045,x)}
@@ -5027,7 +5029,7 @@ GG.Sound=class{
  update(s,playing){
   if(!this.c)return;const c=this.c,now=c.currentTime;this.s=s;const o=s.op,p=Math.floor(o.ph/PI);if(playing&&o.v>.5&&p!==this.lp0){this.lp0=p;this.step(o.x)}
   const over=s.state!=='play',live=this.on&&(playing||over);
-  if(s!==this.sim){this.sim=s;this.later=[];this.known={};this.tr=this.beeps=this.mugq=this.ms=0}
+  if(s!==this.sim){this.sim=s;this.later=[];this.known={};this.drops={};this.tr=this.beeps=this.mugq=this.ms=0}
   // the clock of a sleeping sound card stands still, so waking it cannot wait for that clock
   if(!this.off&&c.state!=='running'){const w=performance.now();if(live&&!document.hidden&&w>(this.wk||0)){this.wk=w+400;this.wake()}return}
   if(now<this.nb)return;this.nb=now+.08;
@@ -5039,7 +5041,13 @@ GG.Sound=class{
   // the fire breathes: two slow waves that never line up
   const br=1+.17*sin(now*.83)+.1*sin(now*2.13+1);lv(L.fire,.30*fl*br*k);q(L.fire.f,120+190*fl*br);lv(L.roar,.62*Math.pow(fl,.8)*(2-br)*k);q(L.roar.f,360+420*fl*br);lv(L.crack,.62*(.2+.8*Math.min(1,fl))*(fl>.05?1:0)*k);
   const S=sum(st),A=sum(wt),fi=s.fires||[],F=sum(fi);lv(L.steam,Math.min(.11,.07*S)*k*h);lv(L.steamLow,Math.min(.5,.3*S)*k*h);if(L.steam.p&&S){q(L.steam.p,mid(st)/9);q(L.steamLow.p,mid(st)/9)}
-  const wa=Math.min(1,.25*wt.length+.75*A)*k*h;lv(L.water,.42*wa);q(L.water.f,820+170*sin(now*1.7)+90*sin(now*3.9+1));lv(L.waterHi,.05*wa);if(L.water.p&&A){q(L.water.p,mid(wt)/9);q(L.waterHi.p,mid(wt)/9)}lv(L.blaze,Math.min(.95,.75*F)*k*h);lv(L.blazeC,Math.min(1.7,1.4*F)*k*h);if(L.blaze.p&&F){q(L.blaze.p,mid(fi)/9);q(L.blazeC.p,mid(fi)/9)}
+  // A steam leak whistles like a kettle: low and breathy when it is small, high and loud when it grows, and down again with every
+  // turn of tape. Not during the circuit board.
+  const big=st.reduce((m,l)=>l.size>(m?m.size:0)?l:m,null),z=big&&!s.focus&&(playing||s.ending==='steamed')?big.size:0,kf=z?1050+1250*Math.min(1,z)+26*sin(now*2.3)*(1.3-z):700,kv=z?(.08+.25*Math.min(1,z))*k:0;
+  q(this.ket.g,kv,z?.35:.18);this.ket.f.forEach(([f,r])=>q(f,kf*r,.4));lv(L.kettle,kv*3);q(L.kettle.f,kf,.4);if(big){if(this.ket.p)q(this.ket.p,clamp(big.p[0]/9,-.8,.8));if(L.kettle.p)q(L.kettle.p,clamp(big.p[0]/9,-.8,.8))}
+  // A water leak drips, faster and louder as it grows; the rush under it comes with the size.
+  if(playing&&!s.focus)for(const l of wt){const d=this.drops[l.uid];if(d===undefined||now>=d){this.drops[l.uid]=now+(.72-.46*Math.min(1,l.size))*(.7+.6*rnd());if(d!==undefined)this.plip((.16+.07*l.size)*(1-.6*(l.hand||0)),l.p[0],rnd()*.05)}}
+  const wa=Math.min(1,.9*A)*k*h;lv(L.water,.42*wa);q(L.water.f,820+170*sin(now*1.7)+90*sin(now*3.9+1));lv(L.waterHi,.05*wa);if(L.water.p&&A){q(L.water.p,mid(wt)/9);q(L.waterHi.p,mid(wt)/9)}lv(L.blaze,Math.min(.95,.75*F)*k*h);lv(L.blazeC,Math.min(1.7,1.4*F)*k*h);if(L.blaze.p&&F){q(L.blaze.p,mid(fi)/9);q(L.blazeC.p,mid(fi)/9)}
   lv(L.wind,.17*(1+.6*sin(now*.21)+.3*sin(now*.47+2))*k,.6);q(L.wind.f,360+130*sin(now*.17+1),.6);
   const pw=lost?s.ending==='turbine'?s.power:0:s.elec?s.power:0;q(this.hum,(.010+.012*Math.min(1,pw))*(s.elec||0)*k);q(this.gen,.13*Math.min(1.2,pw)*k,.5);this.rot.forEach(([f,r])=>q(f,(38+35.4*pw)*r,.9));
   // steam: through the turbine it sings, through the bypass it only rushes
