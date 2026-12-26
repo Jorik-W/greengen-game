@@ -120,20 +120,24 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card .big b { font-size: clamp(34px, 7.4vh, 62px); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 #card .big small { margin-left: 8px; font-size: clamp(14px, 2.3vh, 19px); color: var(--amber); }
 #card ul { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(243, 237, 224, .88); }
-/* the endings book: found ones as icons, the others as dots */
-.book { display: flex; align-items: center; gap: clamp(12px, 1.6vw, 22px); --c: clamp(29px, 4.9vh, 44px); }
+/* the endings book: found ones as badges to tap, the others as dots */
+.book { display: flex; align-items: center; gap: clamp(12px, 1.6vw, 22px); --c: clamp(34px, 4.9vh, 44px); }
 .book ol { display: grid; grid-template-columns: repeat(var(--n), var(--c)); gap: clamp(3px, .7vh, 7px); list-style: none; }
 .book li { display: grid; place-items: center; width: var(--c); height: var(--c); border-radius: 50%; }
 .book li:empty::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: rgba(243, 237, 224, .3); }
-.book .got { background: rgba(243, 237, 224, .1); color: rgba(243, 237, 224, .86); cursor: pointer; }
-.book .now { background: var(--amber); color: #1b1206; cursor: pointer; }
-.book li svg { width: 66%; height: 66%; }
-.book small { font-size: clamp(13px, 2.1vh, 17px); line-height: 1.25; color: rgba(243, 237, 224, .66); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.book.quiet { margin-top: clamp(4px, 1.6vh, 18px); --c: clamp(26px, 4vh, 36px); opacity: .8; }
+.book .got { background: rgba(243, 237, 224, .1); color: rgba(243, 237, 224, .86); }
+.book .now { background: var(--amber); color: #1b1206; }
+.book .play { box-shadow: 0 0 0 2px var(--ink, #10141a), 0 0 0 4px var(--amber); }
+#card .book button { display: grid; place-items: center; grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; background: none; color: inherit; }
+@media (hover: hover) { .book .got:hover { background: rgba(243, 237, 224, .24); } }
+.book svg { width: 66%; height: 66%; }
+.book small { flex: none; font-size: clamp(13px, 2.1vh, 17px); line-height: 1.25; color: rgba(243, 237, 224, .66); max-width: 8em; font-variant-numeric: tabular-nums; }
+.book.quiet { margin-top: clamp(4px, 1.6vh, 18px); --c: clamp(38px, 5vh, 46px); flex-direction: column; align-items: start; gap: clamp(6px, 1.4vh, 12px); }
+.book.quiet small { max-width: none; white-space: nowrap; font-size: clamp(15px, 2.4vh, 19px); color: rgba(243, 237, 224, .86); }
+.book.quiet br { display: none; }
 .book.quiet .got { background: rgba(243, 237, 224, .07); }
 .fresh .now { animation: found .75s .45s cubic-bezier(.3, 1.6, .5, 1) backwards; }
 .fresh .now::before { content: ""; grid-area: 1 / 1; width: var(--c); height: var(--c); border-radius: 50%; border: 2px solid var(--amber); animation: ring .9s .75s ease-out both; }
-.fresh .now svg { grid-area: 1 / 1; }
 .fresh small { animation: rise .5s .7s ease-out backwards; color: var(--amber); }
 @keyframes found { from { transform: scale(.12); background: rgba(243, 237, 224, .3); color: transparent; } }
 @keyframes ring { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
@@ -148,15 +152,6 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card .row .soft { padding-left: 18px; padding-right: 18px; }
 #card .soft { background: rgba(243, 237, 224, .14); color: var(--paper); }
 #card [hidden] { display: none; }
-/* the endings that were found, to see them again */
-#card .gallery { width: min(92vw, 980px); justify-items: center; }
-#card .gallery h1 { font-size: clamp(26px, 8vh, 46px); }
-#card .gallery ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(6px, 1.6vh, 14px); width: 100%; list-style: none; }
-#card .gallery li { display: grid; }
-#card .gallery li button, #card .gallery .none { display: grid; place-items: center; align-content: center; gap: 6px; min-height: clamp(92px, 25vh, 176px); margin: 0; padding: 8px 6px; border-radius: 14px; background: rgba(243, 237, 224, .09); color: var(--paper); font-size: clamp(13px, 2.4vh, 18px); line-height: 1.15; text-align: center; }
-#card .gallery li svg { width: clamp(30px, 9vh, 62px); height: auto; aspect-ratio: 1; }
-#card .gallery .none { color: rgba(243, 237, 224, .28); font-size: clamp(22px, 6vh, 40px); background: rgba(243, 237, 224, .04); }
-@media (hover: hover) { #card .gallery li button:hover { background: rgba(243, 237, 224, .18); } }
 /* every ending found: the moving picture, with the words beside it */
 #card.full { justify-items: center; background: rgba(9, 12, 17, .93); }
 #card .reel { width: auto; min-width: 0; max-width: 1240px; grid-template-columns: auto minmax(250px, 1fr); align-items: center; gap: clamp(18px, 3vw, 48px); }
@@ -2963,7 +2958,7 @@ const FLY={s:[.36,.30,0,.075, .28,.32,0,.115, .18,.35,0,.126, .07,.38,0,.13, -.0
  l:[[.27,.27,.07,.08, .40,.18,.085,.047, .53,.12,.09,.040],[.27,.27,-.07,.08, .40,.20,-.085,.047, .52,.15,-.09,.040],[-.19,.38,.06,.07, -.34,.31,.075,.043, -.48,.30,.08,.039],[-.19,.38,-.06,.07, -.34,.34,-.075,.043, -.47,.35,-.08,.039]],h:[-.40,.585,0,-.75,-.1,0]};
 const beat=u=>(u-PARTY)/BEAT,INK=['#f0641a','#f5b71c','#2fae62','#2f86e0','#f4eedc','#dc2f28'];
 GG.ending('cat',{
- won:true,ownSun:true,title:'You made it!',line:'Well done, go home now.',len:LEN,
+ won:true,ownSun:true,beside:true,title:'You made it!',line:'Well done, go home now.',len:LEN,
  icon:'<path d="M5.500 9.500 5 4.500l4 2.300h6l4-2.300-.5 5v4.500c0 3.500-3 5.500-6.500 5.500s-6.500-2-6.500-5.500z"/><path d="M9.400 11.800v1.400M14.600 11.800v1.400"/>',
  point:()=>[-2.45,1.2,.9],
  start(s){s.op.mode='winner';s.wonFrom=[s.op.x,s.op.z];s.wonLamp=s.elec?1:0;s.poof=[]},
@@ -3084,7 +3079,7 @@ const SAID=2.7,OUT=1.95,AWAY=5.7,OFF=6.05,LEN=7.1;                    // the mes
 // The core lets the shoulders of everybody drop when a shift is lost; this scene has its own pose, so keep it.
 const keep=P=>{for(const k of Object.keys(P))if(k!=='direct'){const v=P[k];Object.defineProperty(P,k,{get:()=>v,set(){}})}};
 GG.ending('fired',{
- title:'Fired',line:'The fire went out first.',len:LEN,
+ beside:true,title:'Fired',line:'The fire went out first.',len:LEN,
  icon:'<rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M10.500 6h3M9.800 11.500h4.400M9.800 14.500h2.600"/>',
  start(s){s.op.mode='fired';s.op.dir=0;s.said=0},
  update(s,dt){
@@ -3284,7 +3279,7 @@ const HOP=[.42,.66],drop=u=>u<0?-u*13+4*u*u:u<HOP[0]?4.9*u*(HOP[0]-u):u<HOP[1]?4
 const CUES=[[.05,'rkcreak'],[.3,'rkrattle'],...HOLES.map((t,i)=>[t,'rkrivet',{i,shake:1.6+i*.25}]),[1.2,'rkcreak'],[2.0,'rkcreak'],[DARK,'rkhush'],[FIRE,'rkfire',{shake:9}],[LIFT,'rklift',{shake:8}],[LIFT+.45,'rkroar',{shake:7}],[LIFT+.95,'rkroof',{shake:7}],[GAUGE,'rkclink',{n:0,shake:1}],[GAUGE+HOP[0],'rkclink',{n:1}],[GAUGE+HOP[1],'rkclink',{n:2}],[GAUGE+HOP[1]+.12,'rkcoin']].sort((a,b)=>a[0]-b[0]);
 
 GG.ending('rocket',{
- title:'Lift-off',line:'The boiler has left the building.',len:LEN,
+ look:[4.7,1.2,0],title:'Lift-off',line:'The boiler has left the building.',len:LEN,
  icon:'<path d="M8.500 15V7.500C8.500 5 10 3 12 3s3.500 2 3.500 4.500V15z"/><circle cx="12" cy="8.500" r="1.300"/><path d="M8.500 11.500 6 15h2.500M15.500 11.500 18 15h-2.500M10.500 17.500V20M13.500 17.500V20M12 17.500v4"/>',
  // steam that cannot go anywhere: a runaway fire, a valve left shut, the needle at the end of the scale
  start(s){const o=s.op;o.mode='rocket';o.v=0;o.y=0;s.rk={cue:0,to:cl(o.x,1.8,2.25)}},
@@ -5177,11 +5172,11 @@ GG.UI=class{
  near(px,py,max){let b=null,d=max;for(const k in this.pins){const p=this.pins[k];if(p.hide)continue;const q=Math.min(Math.hypot(p.x-px,p.y-py),Math.hypot(p.ax-px,p.ay-py)+8);if(q<d){d=q;b=k}}return b}
  cycle(dir){const k=Object.keys(this.pins).filter(a=>!this.pins[a].hide).sort((a,b)=>this.pins[a].x-this.pins[b].x);if(!k.length)return;const i=k.indexOf(this.sel);this.sel=k[(i+dir+k.length+(i<0&&dir<0?1:0))%k.length]}
  idOf(el){for(const k in this.pins)if(this.pins[k].b===el)return k;return null}
- // Every way it can go wrong: found ones as icons, the others as dots. title: the quiet version for the title card.
+ // Every way it can go wrong: found ones as badges that play the scene again, the others as dots. title: the quiet version for the title card.
  book(seen,now,title,fresh){const n=Object.values(GG.endings).filter(e=>e.icon),got=n.filter(e=>seen[e.name]).length;if(n.length<2||title&&!got)return '';
-  return `<div class="book${title?' quiet':''}${fresh?' fresh':''}"><ol style="--n:${Math.ceil(n.length/2)}" aria-label="Endings found: ${got} of ${n.length}">${n.map(e=>seen[e.name]?`<li class="${e.name===now?'now':'got'}" data-t="${e.title}" title="${e.title}"><svg viewBox="0 0 24 24">${e.icon}</svg></li>`:'<li aria-hidden="true"></li>').join('')}</ol><small>${title?'Endings':'Ending'}<br>${got} of ${n.length}</small></div>`}
- // A tapped icon tells its name for a moment.
- name(li){const t=li.closest('.book').querySelector('small');if(!t.dataset.o)t.dataset.o=t.innerHTML;t.textContent=li.dataset.t;clearTimeout(this.nt);this.nt=setTimeout(()=>{t.innerHTML=t.dataset.o},2200)}
+  return `<div class="book${title?' quiet':''}${fresh?' fresh':''}"><ol style="--n:${Math.ceil(n.length/2)}" aria-label="Endings found: ${got} of ${n.length}">${n.map(e=>seen[e.name]?`<li class="${e.name===now?'now':'got'}" data-e="${e.name}"><button data-go="replay" data-e="${e.name}" title="${e.title}" aria-label="Play: ${e.title}"><svg viewBox="0 0 24 24">${e.icon}</svg></button></li>`:'<li aria-hidden="true"></li>').join('')}</ol><small>${title?'Endings':'Ending'} <br>${got} of ${n.length}</small></div>`}
+ // The badge of the scene that plays behind the card, with its name; null: none.
+ playing(name){const B=document.querySelector('#card .book');if(!B)return;const t=B.querySelector('small'),E=GG.endings[name];if(!t.dataset.o)t.dataset.o=t.innerHTML;for(const l of B.querySelectorAll('li'))l.classList.toggle('play',!!E&&l.dataset.e===name);if(E)t.textContent=E.title;else t.innerHTML=t.dataset.o}
  card(html,cls=''){const c=$('#card');if(html){c.innerHTML=html;c.className='on '+cls;const b=c.querySelector('[data-go]');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})}else{c.classList.remove('on');if(c.contains(document.activeElement))document.activeElement.blur()}document.body.classList.toggle('menu',!!html)}
 };
 })();
@@ -5200,24 +5195,29 @@ const ui=new GG.UI({seen:save.get('seen',{}),learn:s=>save.set('seen',s),tap:(id
 function order(id){if(mode!=='play'||paused)return;snd.start();if(sim.op.hold){sim.press();sim.release();return}if(sim.tap(id)&&!ui.seen.tap){ui.seen.tap=1;save.set('seen',ui.seen)}}
 // Which jobs were seen in which round is kept, so the next shift begins with what was missing before.
 const met=()=>{if(sim.news){sim.news=0;save.set('rota',{n:sim.round,last:sim.last})}};
-function start(){const rota=save.get('rota',{n:0,last:{}});sim=new GG.Sim({shift:true,round:rota.n,last:rota.last,since:save.get('since',0),seed:Date.now()&0xffffff});mode='play';paused=false;held=pend=null;world.reset(sim);ui.scene(false);ui.card('');snd.start();last=0;if(!ui.seen.tap)ui.say('Do every job before its ring is empty.')}
+function start(){uncut();const rota=save.get('rota',{n:0,last:{}});sim=new GG.Sim({shift:true,round:rota.n,last:rota.last,since:save.get('since',0),seed:Date.now()&0xffffff});mode='play';paused=false;held=pend=null;world.reset(sim);ui.scene(false);ui.card('');snd.start();last=0;if(!ui.seen.tap)ui.say('Do every job before its ring is empty.')}
 const DONE='<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/>';
-function title(){if(mode!=='title'){mode='title';sim=new GG.Sim({seed:7});world.reset(sim);ui.scene(false)}ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
+function title(){aside='left';if(mode!=='title'){uncut();rest()}ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
 // Whoever has found every ending gets a moving picture: the operator at work without end (tools/reward.mjs makes it). Until
 // then nothing tells of it. It is a file of its own beside the page. was: opened with the button Reward, not right after the last ending.
-const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},some=()=>Object.keys(save.get('ends',{})).some(k=>GG.endings[k]),buttons=t=>`<div class="row"><button data-go="start">${t}</button>${some()?'<button class="soft" data-go="gallery">Endings</button>':''}${all()?'<button class="soft" data-go="reel">Reward</button>':''}</div>`;
+const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},buttons=t=>`<div class="row"><button data-go="start">${t}</button>${all()?'<button class="soft" data-go="reel">Reward</button>':''}</div>`;
 const REEL=(window.GG_ASSETS?'':'assets/')+'greengen-loop.mp4';let was=null,replay=null;
-function reel(last=''){ui.card(`<div class="reel"><video src="${REEL}" width="1280" height="720" autoplay loop muted playsinline disablepictureinpicture aria-label="The operator does one job after the other"></video><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><button class="soft" data-go="${was?'title':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
+function reel(last=''){if(replay||dip){uncut();rest()}ui.card(`<div class="reel"><video src="${REEL}" width="1280" height="720" autoplay loop muted playsinline disablepictureinpicture aria-label="The operator does one job after the other"></video><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><button class="soft" data-go="${was?'title':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
  const c=$('#card .reel'),v=c.querySelector('video');v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{});
  v.onerror=()=>{c.querySelector('p').textContent=location.protocol==='file:'?'The moving picture is a file of its own. Keep greengen-loop.mp4 next to the game.':'The moving picture did not load. Try again later.';c.classList.add('bare');v.remove()}}
-// Every ending that was found, to see it again.
-function gallery(){const f=save.get('ends',{});ui.card(`<div class="gallery"><h1>Endings</h1><ol>${Object.values(GG.endings).filter(e=>e.icon).map(e=>f[e.name]?`<li><button data-go="replay" data-e="${e.name}"><svg viewBox="0 0 24 24">${e.icon}</svg>${e.title}</button></li>`:'<li class="none" aria-label="Not found yet">?</li>').join('')}</ol><div class="row"><button class="soft" data-go="title">Back</button></div></div>`,'full')}
-// The scene once more, at any hour of the day, with what belongs to it. Nothing of it is counted or kept.
-function again(name){const s=sim=new GG.Sim({shift:true,seed:Date.now()&0xffffff});replay=name;mode='play';paused=false;held=pend=null;
+// A tap on the badge of an ending that was found plays it behind the card, which stays where it is; then the room is quiet
+// again. Any hour of the day, with what belongs to the scene. Nothing of it is counted or kept.
+function again(name){snd.start();ui.playing(name);cut(()=>{const s=sim=new GG.Sim({shift:true,seed:Date.now()&0xffffff});replay=name;mode='end';endT=0;paused=false;held=pend=null;
  Object.assign(s,{t:name==='cat'?300:Math.random()*285,lit:true,warm:true,flame:.95,heat:1,p:.5,fuel:.6,water:.7});Object.assign(s.valve,{gen:1,byp:0});const leak=(k,n)=>{for(let i=0;i<n;i++)s.trigger('leak',{kind:k});for(const l of s.leaks)l.size=.7};
  if(name==='burned')for(const i of [0,2])s.trigger('fire',{i});if(name==='flood')leak('water',1);if(name==='steamed')leak('steam',2);if(name==='shock')s.trigger('board');if(name==='fired')Object.assign(s,{fuel:0,flame:.2});
- world.reset(s);s.ev.length=0;ui.scene(false);ui.card('');snd.start();last=0;s.slips=4;s.doom(name,null,name==='buried'&&Math.random()<.5?'pellets':null)}
-function end(){if(replay){const E=GG.endings[replay],l=typeof E.line==='function'?E.line(sim):E.line;ui.card(`<div><h1>${E.title}</h1><p>${l}</p><div class="row"><button data-go="replay" data-e="${replay}">Again</button><button class="soft" data-go="gallery">Back</button></div></div>`,aside);replay=null;return}
+ world.reset(s);ui.scene(false);s.slips=4;s.doom(name,null,name==='buried'&&Math.random()<.5?'pellets':null);for(let i=0;i<900&&s.state==='play';i++){s.ev.length=0;s.update(1/60)}})}
+// The quiet room of the title, also behind another card when a scene is over.
+function rest(){replay=null;mode='title';sim=new GG.Sim({seed:7});world.reset(sim);ui.scene(false);ui.playing(null)}
+// To another scene through black.
+let dip=null;const DIP=.25;function cut(f){dip={t:0,f}}
+function dipping(dt){if(!dip)return;dip.t+=dt;if(dip.f&&dip.t>=DIP){const f=dip.f;dip.f=null;f();camera(9);light(9)}const o=dip.f?1-dip.t/DIP:(dip.t-DIP)/.45;$('#view').style.opacity=o<1?Math.max(0,o).toFixed(2):'';if(o>=1&&!dip.f)dip=null}
+const uncut=()=>{dip=null;replay=null;$('#view').style.opacity=''};
+function end(){
 save.set('since',Math.min(600,Math.round(sim.t-sim.served)));const old=save.get('best',0),rec=sim.mugs>old,E=GG.endings[sim.ending]||{},ends=save.get('ends',{}),fresh=!!(E.name&&!ends[E.name]);if(rec)save.set('best',sim.mugs);const had=all();if(E.name){ends[E.name]=(ends[E.name]||0)+1;save.set('ends',ends)}if(!had&&all()){was=null;return reel(`<p class="late"><svg viewBox="0 0 24 24">${E.icon}</svg>Last one: ${E.title}</p><p class="late"><svg viewBox="0 0 24 24">${DONE}</svg>Score ${sim.mugs}${rec?', your best shift':''}</p>`)}const late=sim.cause?`<p class="late"><svg viewBox="0 0 24 24">${sim.what==='steam'&&GG.tasks.leak.iconSteam||GG.tasks[sim.cause].icon}</svg>Too late: ${GG.LABEL[sim.cause].toLowerCase()}</p>`:'',line=typeof E.line==='function'?E.line(sim):E.line;
  ui.card(`<div><h1>${E.title||'Lights out'}</h1><p>${line||''}</p><p class="big" aria-label="Score ${sim.mugs}"><svg viewBox="0 0 24 24">${DONE}</svg><b>${sim.mugs}</b><small>${rec?'Your best shift':'Best '+old}<br>Lasted ${GG.mmss(sim.t)}</small></p>${late}${ui.book(ends,sim.ending,false,fresh)}${buttons(E.won?'Play again':'Try again')}</div>`,aside,true)}
 // The card stands on the side where the point of the scene is not: the operator, or what the ending gives as point(sim).
@@ -5227,13 +5227,13 @@ const takeSide=()=>{const p=point();aside=stage.focus({x:p[0],y:p[1]-1.2,z:p[2]}
 // Camera that puts a point of the room in the free part beside the card: [x,y,zoom]
 GG.beside=(p,z=1.05)=>{if(!Array.isArray(p))p=[p.op.x,1.2,p.op.z];stage.view();const f=stage.focus({x:p[0],y:p[1]-1.2,z:p[2]}),d=aside==='right'?1:-1,low=stage.w/stage.h<=1.3,n=1/z,x=clamp((f[0]+.44*d*n)*d,n-1,1.13-n),y=clamp(f[1]+(low?-.3:.12)*n,n-1,1-n);return [x*d,y,z]};
 // A tap or a key during the last scene: play the rest of it at once, without sound.
-let quiet=false;function skip(){if(mode!=='end'||endT<1.5||endT>=curtain())return;quiet=true;const n=Math.ceil((curtain()-endT)*20)+1;for(let i=0;i<n&&endT<curtain();i++)step(.05,false);quiet=false;stage.shake=0;skipAt=performance.now()}
+let quiet=false;function skip(){if(mode!=='end'||replay||endT<1.5||endT>=curtain())return;quiet=true;const n=Math.ceil((curtain()-endT)*20)+1;for(let i=0;i<n&&endT<curtain();i++)step(.05,false);quiet=false;stage.shake=0;skipAt=performance.now()}
 // On a phone or tablet the game takes the whole screen, lying down, as far as the browser allows it (an iPhone only does
 // this when the game is opened from the home screen). Asked with every button on a card, so it comes back after leaving.
 function whole(){const d=document,e=d.documentElement,ask=e.requestFullscreen||e.webkitRequestFullscreen;if(!matchMedia('(pointer: coarse)').matches||d.fullscreenElement||d.webkitFullscreenElement||!ask||matchMedia('(display-mode: standalone)').matches||d.body.classList.contains('inline'))return;
  try{const p=ask.call(e,{navigationUI:'hide'});if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch{}}
-$('#card').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g){const l=e.target.closest('li[data-t]');if(l)ui.name(l);return}if(performance.now()-skipAt<350)return;             // the tap that ended the scene is not a tap on the button
- whole();const k=g.dataset.go;if(k==='reel'){was=1;reel()}if(k==='gallery')gallery();if(k==='replay')again(g.dataset.e);if(k==='title')title();if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
+$('#card').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;if(performance.now()-skipAt<350)return;             // the tap that ended the scene is not a tap on the button
+ whole();const k=g.dataset.go;if(k==='reel'){was=1;reel()}if(k==='replay')again(g.dataset.e);if(k==='title')title();if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
 const pause=()=>{if(mode!=='play'||paused)return;up();paused=true;dirty=true;ui.card('<div><h1>Paused</h1><button data-go="resume">Continue</button></div>','left')};
 $('#pause').addEventListener('click',pause);$('#mute').addEventListener('click',()=>{const m=snd.on;snd.start();snd.mute(m);$('#mute').classList.toggle('off',m);$('#mute').setAttribute('aria-pressed',m);save.set('mute',m)});if(save.get('mute',false)){snd.on=false;$('#mute').classList.add('off')}
 // Safari on an iPhone gives no page the full screen; it only puts its bars away after a real swipe up over a page that can
@@ -5291,7 +5291,7 @@ function tapAt(e){const r=view.getBoundingClientRect(),x=e.clientX-r.left,y=e.cl
 addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',()=>{keys.clear();up()});
 for(const t of ['contextmenu','gesturestart','dblclick','selectstart'])game.addEventListener(t,e=>e.preventDefault());game.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{const k=e.code,go=k==='Space'||k==='Enter',el=document.activeElement;if(e.ctrlKey||e.altKey||e.metaKey)return;
- if(mode!=='play'||paused){if(e.repeat)return;if(mode==='end'&&endT<curtain()){if(go||k==='Escape'){e.preventDefault();skip()}return}
+ if(mode!=='play'||paused){if(e.repeat)return;if(mode==='end'&&!replay&&endT<curtain()){if(go||k==='Escape'){e.preventDefault();skip()}return}
   if(paused&&(k==='Escape'||k==='KeyP')){e.preventDefault();$('#card [data-go]').click()}else if(go&&(!el||el===document.body)){const b=$('#card.on [data-go]');if(b){e.preventDefault();b.click()}}return}
  if(go&&el&&el.closest('#btns'))return;                              // sound and pause keep their own keys
  if(e.repeat){if(go||k.startsWith('Arrow'))e.preventDefault();return}
@@ -5327,20 +5327,26 @@ function light(dt){const L=stage.light,s=sim,sky=mode!=='title'?GG.sky(s.t):{day
  const E=s.state==='lost'&&GG.endings[s.ending];if(E&&E.light){if(!E.ownSun){L.moon=1;L.day=1}E.light(L,s,endT,dt);if(!E.ownSun){L.moon*=sun.moon;L.day*=sun.day;L.lamp*=1-.35*clamp(sun.day/.6)}}}
 // Title and end stand beside the words; during play the camera only leans a little towards the hands.
 const cam={x:0,y:0,z:1};
-function camera(dt){const c=mode==='play'?'':mode==='end'?aside:'left',E=mode==='end'&&sim.state==='lost'?GG.endings[sim.ending]||{}:null,wide=clamp((stage.w/stage.h-1.3)/.5),still_=still.matches;let x=0,y=0,z=1,r=3.2;
- if(E&&endT>curtain()-.4){const q=E.camera&&E.camera(sim,endT);[x,y,z]=E.stay&&q?q:GG.beside(point(),clamp(q?q[2]:1.05,1.05,1.9));r=2.2}
+function camera(dt){const c=mode==='play'?'':aside,E=mode==='end'&&sim.state==='lost'?GG.endings[sim.ending]||{}:null,wide=clamp((stage.w/stage.h-1.3)/.5),still_=still.matches;let x=0,y=0,z=1,r=3.2;
+ if(E&&replay){[x,y,z]=behind(E);r=4}
+ else if(E&&endT>curtain()-.4){const q=E.camera&&E.camera(sim,endT);[x,y,z]=E.stay&&q?q:GG.beside(point(),clamp(q?q[2]:1.05,1.05,1.9));r=2.2}
  else if(mode==='title'||(mode==='end'&&endT>curtain()-.4)){const d=c==='right'?1:-1,t=still_?0:time;z=1.05+.02*Math.sin(t*.11);x=d*(.175+.012*Math.sin(t*.17))*wide;y=-.015+.012*Math.sin(t*.13);r=mode==='title'?6:1.6}
  else if(E&&E.camera){const q=E.camera(sim,endT);if(q){[x,y,z]=q;r=4}}
  else if(mode==='play'&&sim.op.game&&!ui.panel&&!still_){const f=GG.CAM&&stage.focus(sim.op);z=1.035;x=f[0]*(1-1/z);y=f[1]*(1-1/z)}
  cam.x=damp(cam.x,x,r,dt);cam.y=damp(cam.y,y,r,dt);cam.z=damp(cam.z,z,r,dt);stage.cx=cam.x;stage.cy=cam.y;stage.zoom=cam.z}
+// A scene behind the card: its own camera, moved so that the point of it is in the free part. What lies close to the side of
+// the card is taken nearer. An ending gives look or beside when that point is not the middle of its own camera; past the edge of the picture there is only the dark of the card.
+function behind(E){const q=E.camera&&E.camera(sim,endT);stage.view();const p=E.look||point(),f=q&&q[2]>1.15&&!E.beside&&!E.look?q:stage.focus({x:p[0],y:p[1]-1.2,z:p[2]}),d=aside==='right'?1:-1,low=stage.w/stage.h<=1.3,k=low?0:1,z=clamp(Math.max(q?q[2]:1,1.05,k*.82/Math.max(.1,1-d*f[0])),1,2.1),n=1/z;if(E.look&&q)f[1]=q[1]-.05*n;
+ return [d*clamp(d*f[0]+.44*k*n,n-1,1-.38*n*k-n*(1-k)),clamp(f[1]+(low?-.3:.05)*n,n-1,1-n),z]}
 // How long the scene plays before the card comes up.
 const curtain=()=>(GG.endings[sim.ending]||{}).len||2.4;
 function step(dt,draw=true){
+ dipping(dt);
  time+=dt;const go=mode==='play'&&!paused;if(go){waiting(dt);keyDrag(dt);for(let k=dt;k>1e-6;k-=1/60)sim.update(Math.min(k,1/60))}else if(mode==='end')sim.update(dt);
  if(mode==='play')met();
  if(mode==='play'&&sim.state!=='play'){held=pend=null;mode='end';endT=0;takeSide();ui.scene(true)}
  for(const e of sim.ev){world.on(e,sim);if(!quiet){snd.on_(e);for(const k in GG.endings){const q=GG.endings[k].sounds;if(snd.c&&q&&q[e.type]&&(sim.state==='play'||k===sim.ending))q[e.type](snd,e)}}if(e.type==='coldcall')ui.say('The water is getting cold.',5);if(e.type==='service')ui.say('The burner is full of ash. Switch it off first.',6);if(e.type==='rundown')ui.tt=0;if(e.type==='power')flick=e.on?.7:.45;if(e.type==='fixed')ui.learned();const q=e.shake||{hammer:9,trip:8,vent:6,slip:3,achoo:4,power:3,lost:(GG.endings[sim.ending]||{}).won?0:8}[e.type];if(q)stage.shake=Math.max(stage.shake,q)}sim.ev.length=0;
- stage.still=still.matches;stage.shake=damp(stage.shake,0,7,dt);if(mode==='end'){const a=endT;endT+=dt;const len=curtain();if(a<len-.45&&endT>=len-.45)takeSide();if(a<len&&endT>=len)end()}
+ stage.still=still.matches;stage.shake=damp(stage.shake,0,7,dt);if(mode==='end'){const a=endT;endT+=dt;const len=curtain();if(replay){if(endT>=len+3.5&&!dip)cut(rest)}else{if(a<len-.45&&endT>=len-.45)takeSide();if(a<len&&endT>=len)end()}}
  camera(dt);light(dt);world.update(sim,dt,time);if(draw)stage.view();ui.update(sim,stage,dt,go);snd.update(sim,go);if(draw)stage.render(dt,time,world.panel);dirty=false;
 }
 const frame=ms=>{requestAnimationFrame(frame);if(GG.manual||lost)return;const d=last?ms-last:16.7;last=ms;if(paused&&!dirty)return;        // nothing moves behind the pause card
@@ -5350,7 +5356,7 @@ const frame=ms=>{requestAnimationFrame(frame);if(GG.manual||lost)return;const d=
 title();requestAnimationFrame(frame);
 world.rooms={};for(const n of GG.ROOMS||[])Promise.all([load('room-'+n+'.webp'),load('room-'+n+'-depth.png',true).catch(()=>null)]).then(([t,d])=>{world.rooms[n]={tex:t,depth:d}}).catch(e=>console.warn(e.message));
 // for tests and screenshots
-Object.assign(GG,{step,start,stage,world,ui,snd,pace,pause,ready:true});Object.defineProperties(GG,{sim:{get:()=>sim},mode:{get:()=>mode},paused:{get:()=>paused},aside:{get:()=>aside}});
+Object.assign(GG,{step,start,title,stage,world,ui,snd,pace,pause,ready:true});Object.defineProperties(GG,{sim:{get:()=>sim},mode:{get:()=>mode},paused:{get:()=>paused},aside:{get:()=>aside}});
 })();
 </script>
 </body>
