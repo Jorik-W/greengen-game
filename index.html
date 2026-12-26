@@ -545,7 +545,7 @@ GG.draw=(rnd,left,ages={})=>GG.ROTA.map(k=>[k,(ages[k]??99)+rnd()*.99]).sort((a,
 // The clocks, in seconds. LIMIT: from the moment the pin appears until somebody has to be at work on it. WORK: a long job, from the
 // first hand on it until it has to be done. BACK: what is left at least after leaving a job, or after work that held the clocks back.
 GG.LIMIT={start:40,feed:36,ash:26,demi:34,oil:32,leak:26,mop:30,valve:25,fire:20,board:22,runaway:21,pump:25,swapvalve:25,service:40};
-GG.WORK={board:21,runaway:27,pump:35,swapvalve:38,service:50};
+GG.WORK={board:15,runaway:20,pump:20,swapvalve:27.5,service:35};
 GG.BACK=6;
 GG.FOCUS=.25;                                    // speed of everything else during fine work
 GG.Sim=Sim;Object.assign(GG,{ROUND,HOME,XMIN,XMAX,walkZ,simClamp:clamp,simLerp:lerp});
