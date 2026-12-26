@@ -140,22 +140,31 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @keyframes rise { from { opacity: 0; transform: translateX(-6px); } }
 #card ul li { display: flex; align-items: center; gap: 5px; }
 #card ul li svg { width: clamp(20px, 3.6vh, 27px); height: auto; aspect-ratio: 1; }
-#card button, #card .btn { min-height: 46px; margin-top: 4px; padding: 10px 26px 12px; border-radius: 99px; background: #e8a33a; color: #1b1206; font-weight: 600; font-size: 18px; transition: transform .12s, background .15s; }
-@media (hover: hover) { #card button:hover, #card .btn:hover { background: #f4b652; } }
-#card button:active, #card .btn:active { transform: scale(.96); }
+#card button { min-height: 46px; margin-top: 4px; padding: 10px 26px 12px; border-radius: 99px; background: #e8a33a; color: #1b1206; font-weight: 600; font-size: 18px; transition: transform .12s, background .15s; }
+@media (hover: hover) { #card button:hover { background: #f4b652; } }
+#card button:active { transform: scale(.96); }
 @media (max-aspect-ratio: 13/10) { #card, #card.right { align-items: end; justify-items: start; background: linear-gradient(transparent 25%, rgba(9, 12, 17, .92) 78%); } }
-#card .row { display: flex; flex-wrap: wrap; gap: 8px 10px; }
-#card .btn { display: inline-block; text-decoration: none; }
+#card .row { display: flex; flex-wrap: wrap; gap: 8px 10px; width: max-content; max-width: 62vw; }
+#card .row .soft { padding-left: 18px; padding-right: 18px; }
 #card .soft { background: rgba(243, 237, 224, .14); color: var(--paper); }
 #card [hidden] { display: none; }
+/* the endings that were found, to see them again */
+#card .gallery { width: min(92vw, 980px); justify-items: center; }
+#card .gallery h1 { font-size: clamp(26px, 8vh, 46px); }
+#card .gallery ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(6px, 1.6vh, 14px); width: 100%; list-style: none; }
+#card .gallery li { display: grid; }
+#card .gallery li button, #card .gallery .none { display: grid; place-items: center; align-content: center; gap: 6px; min-height: clamp(92px, 25vh, 176px); margin: 0; padding: 8px 6px; border-radius: 14px; background: rgba(243, 237, 224, .09); color: var(--paper); font-size: clamp(13px, 2.4vh, 18px); line-height: 1.15; text-align: center; }
+#card .gallery li svg { width: clamp(30px, 9vh, 62px); height: auto; aspect-ratio: 1; }
+#card .gallery .none { color: rgba(243, 237, 224, .28); font-size: clamp(22px, 6vh, 40px); background: rgba(243, 237, 224, .04); }
+@media (hover: hover) { #card .gallery li button:hover { background: rgba(243, 237, 224, .18); } }
 /* every ending found: the moving picture, with the words beside it */
 #card.full { justify-items: center; background: rgba(9, 12, 17, .93); }
 #card .reel { width: auto; min-width: 0; max-width: 1240px; grid-template-columns: auto minmax(250px, 1fr); align-items: center; gap: clamp(18px, 3vw, 48px); }
-#card .reel img { display: block; height: auto; max-width: 100%; width: min(54vw, 760px, calc((100vh - 40px) / .6)); border-radius: 12px; background: #1b2129; -webkit-touch-callout: default; }
+#card .reel video { display: block; height: auto; max-width: 100%; width: min(54vw, 760px, calc((100vh - 40px) / .5625)); border-radius: 12px; background: #1b2129; }
 #card .reel > div { display: grid; justify-items: start; gap: clamp(8px, 1.9vh, 18px); }
 #card .reel h1 { font-size: clamp(28px, min(3.4vw, 11vh), 50px); }
 #card .reel.bare { grid-template-columns: minmax(0, 1fr); }
-@media (max-aspect-ratio: 13/10) { #card .reel { grid-template-columns: minmax(0, 1fr); } #card .reel img { width: 100%; } }
+@media (max-aspect-ratio: 13/10) { #card .reel { grid-template-columns: minmax(0, 1fr); } #card .reel video { width: 100%; } }
 #turn { display: none; position: absolute; inset: 0; z-index: 9; place-content: center; justify-items: center; gap: 14px; background: rgba(9, 12, 17, .9); }
 #turn svg { width: 96px; stroke-width: 1.5; }
 #turn rect { transform-origin: 12px 12px; animation: rotate 2.6s infinite cubic-bezier(.6, 0, .2, 1); }
@@ -5193,16 +5202,23 @@ function order(id){if(mode!=='play'||paused)return;snd.start();if(sim.op.hold){s
 const met=()=>{if(sim.news){sim.news=0;save.set('rota',{n:sim.round,last:sim.last})}};
 function start(){const rota=save.get('rota',{n:0,last:{}});sim=new GG.Sim({shift:true,round:rota.n,last:rota.last,since:save.get('since',0),seed:Date.now()&0xffffff});mode='play';paused=false;held=pend=null;world.reset(sim);ui.scene(false);ui.card('');snd.start();last=0;if(!ui.seen.tap)ui.say('Do every job before its ring is empty.')}
 const DONE='<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/>';
-function title(){mode='title';ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
-// Whoever has found every ending gets a moving picture to keep: the operator at work without end (tools/reward.mjs makes it). Until
-// then nothing tells of it. It is a file of its own beside the page. was: the card to go back to, or nothing right after the last ending.
-const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},buttons=t=>`<div class="row"><button data-go="start">${t}</button>${all()?'<button class="soft" data-go="reel">Your picture</button>':''}</div>`;
-const REEL=(window.GG_ASSETS?'':'assets/')+'greengen-loop.gif';let was=null,file=null;
-function reel(last=''){ui.card(`<div class="reel"><img src="${REEL}" width="480" height="288" alt="The operator does one job after the other"><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><a class="btn" href="${REEL}" download="greengen-the-game.gif" target="_blank">Save</a><button class="soft" data-do="share" hidden>Share</button><button class="soft" data-go="${was?'back':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
- const c=$('#card .reel'),i=c.querySelector('img');i.onerror=()=>{c.querySelector('p').textContent=location.protocol==='file:'?'The picture is a file of its own. Keep greengen-loop.gif next to the game.':'The picture did not load. Try again later.';c.classList.add('bare');i.remove();c.querySelector('.btn').remove()};
- // On a phone sharing is also the way to the photos. The file has to be there before the tap.
- if(matchMedia('(pointer: coarse)').matches&&navigator.canShare)i.onload=async()=>{try{file=file||new File([await (await fetch(REEL)).blob()],'greengen-the-game.gif',{type:'image/gif'});if(navigator.canShare({files:[file]}))c.querySelector('[data-do]').hidden=false}catch{}}}
-function end(){save.set('since',Math.min(600,Math.round(sim.t-sim.served)));const old=save.get('best',0),rec=sim.mugs>old,E=GG.endings[sim.ending]||{},ends=save.get('ends',{}),fresh=!!(E.name&&!ends[E.name]);if(rec)save.set('best',sim.mugs);const had=all();if(E.name){ends[E.name]=(ends[E.name]||0)+1;save.set('ends',ends)}if(!had&&all()){was=null;return reel(`<p class="late"><svg viewBox="0 0 24 24">${E.icon}</svg>Last one: ${E.title}</p><p class="late"><svg viewBox="0 0 24 24">${DONE}</svg>Score ${sim.mugs}${rec?', your best shift':''}</p>`)}const late=sim.cause?`<p class="late"><svg viewBox="0 0 24 24">${sim.what==='steam'&&GG.tasks.leak.iconSteam||GG.tasks[sim.cause].icon}</svg>Too late: ${GG.LABEL[sim.cause].toLowerCase()}</p>`:'',line=typeof E.line==='function'?E.line(sim):E.line;
+function title(){if(mode!=='title'){mode='title';sim=new GG.Sim({seed:7});world.reset(sim);ui.scene(false)}ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
+// Whoever has found every ending gets a moving picture: the operator at work without end (tools/reward.mjs makes it). Until
+// then nothing tells of it. It is a file of its own beside the page. was: opened with the button Reward, not right after the last ending.
+const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},some=()=>Object.keys(save.get('ends',{})).some(k=>GG.endings[k]),buttons=t=>`<div class="row"><button data-go="start">${t}</button>${some()?'<button class="soft" data-go="gallery">Endings</button>':''}${all()?'<button class="soft" data-go="reel">Reward</button>':''}</div>`;
+const REEL=(window.GG_ASSETS?'':'assets/')+'greengen-loop.mp4';let was=null,replay=null;
+function reel(last=''){ui.card(`<div class="reel"><video src="${REEL}" width="1280" height="720" autoplay loop muted playsinline disablepictureinpicture aria-label="The operator does one job after the other"></video><div><h1>You found them all!</h1><p>Here is a shift that never ends.</p>${last}<div class="row"><button class="soft" data-go="${was?'title':'start'}">${was?'Back':'Play again'}</button></div></div></div>`,'full');
+ const c=$('#card .reel'),v=c.querySelector('video');v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{});
+ v.onerror=()=>{c.querySelector('p').textContent=location.protocol==='file:'?'The moving picture is a file of its own. Keep greengen-loop.mp4 next to the game.':'The moving picture did not load. Try again later.';c.classList.add('bare');v.remove()}}
+// Every ending that was found, to see it again.
+function gallery(){const f=save.get('ends',{});ui.card(`<div class="gallery"><h1>Endings</h1><ol>${Object.values(GG.endings).filter(e=>e.icon).map(e=>f[e.name]?`<li><button data-go="replay" data-e="${e.name}"><svg viewBox="0 0 24 24">${e.icon}</svg>${e.title}</button></li>`:'<li class="none" aria-label="Not found yet">?</li>').join('')}</ol><div class="row"><button class="soft" data-go="title">Back</button></div></div>`,'full')}
+// The scene once more, at any hour of the day, with what belongs to it. Nothing of it is counted or kept.
+function again(name){const s=sim=new GG.Sim({shift:true,seed:Date.now()&0xffffff});replay=name;mode='play';paused=false;held=pend=null;
+ Object.assign(s,{t:name==='cat'?300:Math.random()*285,lit:true,warm:true,flame:.95,heat:1,p:.5,fuel:.6,water:.7});Object.assign(s.valve,{gen:1,byp:0});const leak=(k,n)=>{for(let i=0;i<n;i++)s.trigger('leak',{kind:k});for(const l of s.leaks)l.size=.7};
+ if(name==='burned')for(const i of [0,2])s.trigger('fire',{i});if(name==='flood')leak('water',1);if(name==='steamed')leak('steam',2);if(name==='shock')s.trigger('board');if(name==='fired')Object.assign(s,{fuel:0,flame:.2});
+ world.reset(s);s.ev.length=0;ui.scene(false);ui.card('');snd.start();last=0;s.slips=4;s.doom(name,null,name==='buried'&&Math.random()<.5?'pellets':null)}
+function end(){if(replay){const E=GG.endings[replay],l=typeof E.line==='function'?E.line(sim):E.line;ui.card(`<div><h1>${E.title}</h1><p>${l}</p><div class="row"><button data-go="replay" data-e="${replay}">Again</button><button class="soft" data-go="gallery">Back</button></div></div>`,aside);replay=null;return}
+save.set('since',Math.min(600,Math.round(sim.t-sim.served)));const old=save.get('best',0),rec=sim.mugs>old,E=GG.endings[sim.ending]||{},ends=save.get('ends',{}),fresh=!!(E.name&&!ends[E.name]);if(rec)save.set('best',sim.mugs);const had=all();if(E.name){ends[E.name]=(ends[E.name]||0)+1;save.set('ends',ends)}if(!had&&all()){was=null;return reel(`<p class="late"><svg viewBox="0 0 24 24">${E.icon}</svg>Last one: ${E.title}</p><p class="late"><svg viewBox="0 0 24 24">${DONE}</svg>Score ${sim.mugs}${rec?', your best shift':''}</p>`)}const late=sim.cause?`<p class="late"><svg viewBox="0 0 24 24">${sim.what==='steam'&&GG.tasks.leak.iconSteam||GG.tasks[sim.cause].icon}</svg>Too late: ${GG.LABEL[sim.cause].toLowerCase()}</p>`:'',line=typeof E.line==='function'?E.line(sim):E.line;
  ui.card(`<div><h1>${E.title||'Lights out'}</h1><p>${line||''}</p><p class="big" aria-label="Score ${sim.mugs}"><svg viewBox="0 0 24 24">${DONE}</svg><b>${sim.mugs}</b><small>${rec?'Your best shift':'Best '+old}<br>Lasted ${GG.mmss(sim.t)}</small></p>${late}${ui.book(ends,sim.ending,false,fresh)}${buttons(E.won?'Play again':'Try again')}</div>`,aside,true)}
 // The card stands on the side where the point of the scene is not: the operator, or what the ending gives as point(sim).
 let aside='left',skipAt=0;const point=()=>{const E=sim.state==='lost'&&GG.endings[sim.ending];return (E&&E.point&&E.point(sim))||[sim.op.x,1.2,sim.op.z]};
@@ -5216,8 +5232,8 @@ let quiet=false;function skip(){if(mode!=='end'||endT<1.5||endT>=curtain())retur
 // this when the game is opened from the home screen). Asked with every button on a card, so it comes back after leaving.
 function whole(){const d=document,e=d.documentElement,ask=e.requestFullscreen||e.webkitRequestFullscreen;if(!matchMedia('(pointer: coarse)').matches||d.fullscreenElement||d.webkitFullscreenElement||!ask||matchMedia('(display-mode: standalone)').matches||d.body.classList.contains('inline'))return;
  try{const p=ask.call(e,{navigationUI:'hide'});if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch{}}
-$('#card').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g){if(e.target.closest('.btn')&&performance.now()-skipAt<350)e.preventDefault();if(e.target.closest('[data-do]')&&file)navigator.share({files:[file]}).catch(()=>{});const l=e.target.closest('li[data-t]');if(l)ui.name(l);return}if(performance.now()-skipAt<350)return;             // the tap that ended the scene is not a tap on the button
- whole();const k=g.dataset.go;if(k==='reel'){const c=$('#card');was=[c.innerHTML,c.className.replace('on ','')];reel()}if(k==='back')ui.card(...was);if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
+$('#card').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g){const l=e.target.closest('li[data-t]');if(l)ui.name(l);return}if(performance.now()-skipAt<350)return;             // the tap that ended the scene is not a tap on the button
+ whole();const k=g.dataset.go;if(k==='reel'){was=1;reel()}if(k==='gallery')gallery();if(k==='replay')again(g.dataset.e);if(k==='title')title();if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
 const pause=()=>{if(mode!=='play'||paused)return;up();paused=true;dirty=true;ui.card('<div><h1>Paused</h1><button data-go="resume">Continue</button></div>','left')};
 $('#pause').addEventListener('click',pause);$('#mute').addEventListener('click',()=>{const m=snd.on;snd.start();snd.mute(m);$('#mute').classList.toggle('off',m);$('#mute').setAttribute('aria-pressed',m);save.set('mute',m)});if(save.get('mute',false)){snd.on=false;$('#mute').classList.add('off')}
 // Safari on an iPhone gives no page the full screen; it only puts its bars away after a real swipe up over a page that can
@@ -5273,7 +5289,7 @@ function up(e){const q=pend;if(q&&(!e||e.pointerId===q.who||q.who==='key')){pend
 view.addEventListener('pointerdown',e=>{e.preventDefault();touch(e,()=>tapAt(e))});
 function tapAt(e){const r=view.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,k=ui.near(x,y,48);if(k)return order(k);const c=stage.project([5.1,5.5,0]);if(Math.hypot(c[0]-x,c[1]-y)<Math.max(26,stage.h*.07)){sim.tap('cat');return}const f=stage.floorAt(x,y);if(f&&f[1]>-1.8&&f[1]<2.6&&Math.abs(f[0])<7)sim.walk(f[0])}
 addEventListener('pointerup',up);addEventListener('pointercancel',up);addEventListener('blur',()=>{keys.clear();up()});
-for(const t of ['contextmenu','gesturestart','dblclick','selectstart'])game.addEventListener(t,e=>{if(!e.target.closest||!e.target.closest('.reel img'))e.preventDefault()});game.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+for(const t of ['contextmenu','gesturestart','dblclick','selectstart'])game.addEventListener(t,e=>e.preventDefault());game.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{const k=e.code,go=k==='Space'||k==='Enter',el=document.activeElement;if(e.ctrlKey||e.altKey||e.metaKey)return;
  if(mode!=='play'||paused){if(e.repeat)return;if(mode==='end'&&endT<curtain()){if(go||k==='Escape'){e.preventDefault();skip()}return}
   if(paused&&(k==='Escape'||k==='KeyP')){e.preventDefault();$('#card [data-go]').click()}else if(go&&(!el||el===document.body)){const b=$('#card.on [data-go]');if(b){e.preventDefault();b.click()}}return}
