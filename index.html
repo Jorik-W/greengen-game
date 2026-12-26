@@ -154,6 +154,18 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card .row .soft { padding-left: 18px; padding-right: 18px; }
 #card .soft { background: rgba(243, 237, 224, .14); color: var(--paper); }
 #card [hidden] { display: none; }
+/* ?demo: the long jobs one at a time, with the times */
+#card .demo { width: min(92vw, 780px); }
+#card .demo h1 { font-size: clamp(26px, 7vh, 44px); }
+#card .demo ol { display: grid; gap: clamp(4px, 1.2vh, 10px); width: 100%; list-style: none; }
+#card .demo li { display: grid; grid-template-columns: minmax(210px, 1.1fr) auto 1.6fr; align-items: center; gap: 18px; font-size: clamp(16px, 4.2vh, 21px); font-variant-numeric: tabular-nums; }
+#card .demo li button { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 18px 9px 14px; min-height: 44px; }
+#card .demo li svg { width: 24px; height: 24px; }
+#card .demo li span { color: rgba(243, 237, 224, .7); }
+#card .demo li b { font-weight: 400; color: rgba(243, 237, 224, .6); word-spacing: .35em; }
+#card .demo li em { font-style: normal; font-weight: 600; color: var(--paper); }
+#card .demo .now em { color: var(--amber); }
+@media (max-aspect-ratio: 13/10) { #card .demo li { grid-template-columns: 1fr auto; gap: 4px 14px; } #card .demo li b { grid-column: 1 / -1; } }
 /* every ending found: the moving picture, with the words beside it */
 #card.full { justify-items: center; background: rgba(9, 12, 17, .93); }
 #card .reel { width: auto; min-width: 0; max-width: 1240px; grid-template-columns: auto minmax(250px, 1fr); align-items: center; gap: clamp(18px, 3vw, 48px); }
@@ -385,13 +397,14 @@ class Sim{
   for(const n of this.needs()){const k=GG.tasks[n.task],key=n.key,T=k.limit?k.limit(this):GG.LIMIT[n.task]||0,L=GG.WORK[n.task]||0,uid=n.id.split(':')[1];if(!T)continue;seen[key]=1;
    const c=this.clocks[key]||(this.clocks[key]={t:0,w:0,on:false,said:false}),at=this.working(n);c.T=T;c.L=L;
    if(!at){if(c.on)c.t=Math.min(c.t,T-GG.BACK);c.t+=w*(k.pace?k.pace(this):1);if(held)c.t=Math.min(c.t,Math.max(T-GG.BACK,c.t-w))}else if(L)c.w+=dt;
-   c.on=at;const u=at?L?c.w/L:0:c.t/T;worst=Math.max(worst,u);
+   c.on=at;const u=at?L?c.w/L:0:c.t/T;worst=Math.max(worst,this.practice?Math.min(u,.8):u);
    if((n.task==='feed'||n.task==='start')&&!c.said&&!at&&c.t>.68*T){c.said=true;this.emit('coldcall')}
-   if(u>=1&&!this.over){this.over=[typeof k.end==='function'?k.end(this,uid&&+uid,at):k.end,n.task,k.what?k.what(this,+uid):null]}}
+   if(u>=1&&!this.over&&!this.practice){this.over=[typeof k.end==='function'?k.end(this,uid&&+uid,at):k.end,n.task,k.what?k.what(this,+uid):null]}}
   for(const key in this.clocks)if(!seen[key]&&!(j&&(j.id===key||j.id.split(':')[0]===key)))delete this.clocks[key];
   this.worst=worst;
   const up=this.over&&(GG.endings[this.over[0]]||{}).high&&Math.abs(o.x-GG.BOARDSTEP.x)<.15;
   if(this.over){if(o.y>.05&&!up){if(o.mode!=='down')this.leave()}else this.doom(...this.over)}}
+ // practice: one job alone with a clock that ends nothing (?demo in main.js).
  // Hands at work: on the way there does not count yet.
  working(n){const o=this.op,j=o.job;return !!j&&n.busy&&(o.step>0||!(j.steps[0]&&j.steps[0].go))}
  get focus(){const o=this.op,j=o.job,k=j&&o.step>0&&GG.tasks[j.id.split(':')[0]];return k&&k.focus?k:null}
@@ -5141,7 +5154,7 @@ GG.UI=class{
   // time, the clock of a long job, score
   set($('#time'),'text',GG.mmss(sim.t));
   {const c=playing&&sim.needs().find(n=>n.busy&&sim.clocks[n.key]&&sim.clocks[n.key].on&&sim.clocks[n.key].L),B=$('#job');set(B,'.on',!!c);
-   if(c){const u=B.querySelector('.u'),v=1-c.left;set(B.querySelector('g'),'html',GG.tasks[c.task].icon||'');set(u,'stroke-dasharray',CIRC.toFixed(2));set(u,'stroke-dashoffset',(CIRC*v).toFixed(1));set(u,'stroke',heat(Math.round(v*40)/40));set(B.querySelector('b'),'text',String(Math.ceil(c.left*GG.WORK[c.task])));set(B,'.low',c.left<.3)}}
+   if(c){const u=B.querySelector('.u'),v=Math.min(1,1-c.left);set(B.querySelector('g'),'html',GG.tasks[c.task].icon||'');set(u,'stroke-dasharray',CIRC.toFixed(2));set(u,'stroke-dashoffset',(CIRC*v).toFixed(1));set(u,'stroke',heat(Math.round(v*40)/40));set(B.querySelector('b'),'text',sim.practice?sim.clocks[c.key].w.toFixed(1):String(Math.ceil(c.left*GG.WORK[c.task])));set(B,'.low',c.left<.3)}}
   if(this.m0!==sim.mugs){this.m0=sim.mugs;const m=$('#mugs');m.querySelector('b').textContent=sim.mugs;m.classList.remove('pop');void m.offsetWidth;if(sim.mugs)m.classList.add('pop')}
  }
  // The prompt stands beside the operator, on the side away from the work, with a thin line to the hands.
@@ -5201,10 +5214,20 @@ const ui=new GG.UI({seen:save.get('seen',{}),learn:s=>save.set('seen',s),tap:(id
 // Tapping a pin; while something is happening in the operator's hands (a sneeze) it counts as the action button.
 function order(id){if(mode!=='play'||paused)return;snd.start();if(sim.op.hold){sim.press();sim.release();return}if(sim.tap(id)&&!ui.seen.tap){ui.seen.tap=1;save.set('seen',ui.seen)}}
 // Which jobs were seen in which round is kept, so the next shift begins with what was missing before.
-const met=()=>{if(sim.news){sim.news=0;save.set('rota',{n:sim.round,last:sim.last})}};
+const met=()=>{if(sim.news&&!demo){sim.news=0;save.set('rota',{n:sim.round,last:sim.last})}};
 function start(){uncut();const rota=save.get('rota',{n:0,last:{}});sim=new GG.Sim({shift:true,round:rota.n,last:rota.last,since:save.get('since',0),seed:Date.now()&0xffffff});mode='play';paused=false;held=pend=null;world.reset(sim);ui.scene(false);ui.card('');snd.start();last=0;if(!ui.seen.tap)ui.say('Do every job before its ring is empty.')}
 const DONE='<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.200"/><path d="M8.800 13.800l2.300 2.300 4.300-4.600"/>';
-function title(){aside='left';if(mode!=='title'){uncut();rest()}ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
+// The page with ?demo behind the address: the long jobs one at a time, without an end, to measure how long they take. The
+// last five times of each are kept in this browser.
+const demo=/[?&]demo(&|=|$)/.test(location.search)?{job:null,done:0}:null;
+function practice(k){uncut();const s=sim=new GG.Sim({shift:true,seed:Date.now()&0xffffff,last:demo.last||{}});demo.last=s.last;s.practice=true;demo.job=k;demo.done=0;mode='play';paused=false;held=pend=null;
+ Object.assign(s,{t:80,lit:true,warm:true,flame:.95,heat:1,p:.5,ash:0,roundAt:1e9,serviceAt:k==='service'?80:1e9,next:1e9,todo:[]});Object.assign(s.valve,{gen:1,byp:0});alone(s);world.reset(s);ui.scene(false);ui.card('');snd.start();last=0;if(k!=='service')s.trigger(k)}
+// Nothing else asks for attention.
+function alone(s){s.next=1e9;s.t=Math.min(s.t,200);s.fuel=.9;s.water=1;s.oil.lvl=1;if(demo.job!=='service')s.ash=0}
+function measured(){const k=demo.job,c=sim.clocks[Object.keys(sim.clocks).find(q=>q.split(':')[0]===k)];if(c)demo.w=c.w}
+function result(){const all=save.get('demo',{}),k=demo.job;all[k]=[+demo.w.toFixed(1),...(all[k]||[])].slice(0,5);save.set('demo',all);demo.job=null;rest();menu(k)}
+function menu(now){const all=save.get('demo',{});ui.card(`<div class="demo"><h1>Long jobs</h1><ol>${Object.keys(GG.WORK).map(k=>`<li${k===now?' class="now"':''}><button data-go="practice" data-k="${k}"><svg viewBox="0 0 24 24">${GG.tasks[k].icon}</svg>${GG.LABEL[k]}</button><span>Limit ${GG.WORK[k]}</span><b>${(all[k]||[]).map((t,i)=>i?t.toFixed(1):`<em>${t.toFixed(1)}</em>`).join(' ')||'-'}</b></li>`).join('')}</ol><p>Your last five times in seconds, newest first.</p></div>`,'full')}
+function title(){aside='left';paused=false;if(mode!=='title'){uncut();rest()}if(demo)return menu();ui.card(`<div class="title"><h1>Greengen</h1><p>The game</p>${buttons('Start')}${ui.book(save.get('ends',{}),null,true)}</div>`,'left')}
 // Whoever has found every ending gets a moving picture: the operator at work without end (tools/reward.mjs makes it). Until
 // then nothing tells of it. It is a file of its own beside the page. was: opened with the button Reward, not right after the last ending.
 const all=()=>{const f=save.get('ends',{});return Object.values(GG.endings).every(e=>!e.icon||f[e.name])},buttons=t=>`<div class="row"><button data-go="start">${t}</button>${all()?'<button class="soft" data-go="reel">Reward</button>':''}</div>`;
@@ -5240,8 +5263,8 @@ let quiet=false;function skip(){if(mode!=='end'||replay||endT<1.5||endT>=curtain
 function whole(){const d=document,e=d.documentElement,ask=e.requestFullscreen||e.webkitRequestFullscreen;if(!matchMedia('(pointer: coarse)').matches||d.fullscreenElement||d.webkitFullscreenElement||!ask||matchMedia('(display-mode: standalone)').matches||d.body.classList.contains('inline'))return;
  try{const p=ask.call(e,{navigationUI:'hide'});if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch{}}
 $('#card').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;if(performance.now()-skipAt<350)return;             // the tap that ended the scene is not a tap on the button
- whole();const k=g.dataset.go;if(k==='reel'){was=1;reel()}if(k==='replay')again(g.dataset.e);if(k==='title')title();if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
-const pause=()=>{if(mode!=='play'||paused)return;up();paused=true;dirty=true;ui.card('<div><h1>Paused</h1><button data-go="resume">Continue</button></div>','left')};
+ whole();const k=g.dataset.go;if(k==='reel'){was=1;reel()}if(k==='practice')practice(g.dataset.k);if(k==='replay')again(g.dataset.e);if(k==='title')title();if(k==='start')start();if(k==='resume'){paused=false;last=0;ui.card('')}});
+const pause=()=>{if(mode!=='play'||paused)return;up();paused=true;dirty=true;ui.card('<div><h1>Paused</h1><div class="row"><button data-go="resume">Continue</button>'+(demo?'<button class="soft" data-go="title">Stop</button>':'')+'</div></div>','left')};
 $('#pause').addEventListener('click',pause);$('#mute').addEventListener('click',()=>{const m=snd.on;snd.start();snd.mute(m);$('#mute').classList.toggle('off',m);$('#mute').setAttribute('aria-pressed',m);save.set('mute',m)});if(save.get('mute',false)){snd.on=false;$('#mute').classList.add('off')}
 // Safari on an iPhone gives no page the full screen; it only puts its bars away after a real swipe up over a page that can
 // scroll. So there the page is made tall, and as long as the bars are in view a screen asks for that swipe. The game itself
@@ -5349,11 +5372,12 @@ function behind(E){const q=E.camera&&E.camera(sim,endT);stage.view();const p=E.l
 const curtain=()=>(GG.endings[sim.ending]||{}).len||2.4;
 function step(dt,draw=true){
  dipping(dt);
- time+=dt;const go=mode==='play'&&!paused;if(go){waiting(dt);keyDrag(dt);for(let k=dt;k>1e-6;k-=1/60)sim.update(Math.min(k,1/60))}else if(mode==='end')sim.update(dt);
- if(mode==='play')met();
+ time+=dt;const go=mode==='play'&&!paused;if(go){if(demo&&demo.job)alone(sim);waiting(dt);keyDrag(dt);for(let k=dt;k>1e-6;k-=1/60)sim.update(Math.min(k,1/60))}else if(mode==='end')sim.update(dt);
+ if(mode==='play')met();if(go&&demo&&demo.job)measured();
  if(mode==='play'&&sim.state!=='play'){held=pend=null;mode='end';endT=0;takeSide();ui.scene(true)}
- for(const e of sim.ev){world.on(e,sim);if(!quiet){snd.on_(e);for(const k in GG.endings){const q=GG.endings[k].sounds;if(snd.c&&q&&q[e.type]&&(sim.state==='play'||k===sim.ending))q[e.type](snd,e)}}if(e.type==='coldcall')ui.say('The water is getting cold.',5);if(e.type==='service')ui.say('The burner is full of ash. Switch it off first.',6);if(e.type==='rundown')ui.tt=0;if(e.type==='power')flick=e.on?.7:.45;if(e.type==='fixed')ui.learned();const q=e.shake||{hammer:9,trip:8,vent:6,slip:3,achoo:4,power:3,lost:(GG.endings[sim.ending]||{}).won?0:8}[e.type];if(q)stage.shake=Math.max(stage.shake,q)}sim.ev.length=0;
+ for(const e of sim.ev){world.on(e,sim);if(!quiet){snd.on_(e);for(const k in GG.endings){const q=GG.endings[k].sounds;if(snd.c&&q&&q[e.type]&&(sim.state==='play'||k===sim.ending))q[e.type](snd,e)}}if(e.type==='coldcall')ui.say('The water is getting cold.',5);if(e.type==='service')ui.say('The burner is full of ash. Switch it off first.',6);if(e.type==='rundown')ui.tt=0;if(e.type==='power')flick=e.on?.7:.45;if(e.type==='fixed'){ui.learned();if(demo&&e.k===demo.job)demo.done=1}const q=e.shake||{hammer:9,trip:8,vent:6,slip:3,achoo:4,power:3,lost:(GG.endings[sim.ending]||{}).won?0:8}[e.type];if(q)stage.shake=Math.max(stage.shake,q)}sim.ev.length=0;
  stage.still=still.matches;stage.shake=damp(stage.shake,0,7,dt);if(mode==='end'){const a=endT;endT+=dt;const len=curtain();if(replay){if(endT>=len+3.5&&!dip)cut(rest)}else{if(a<len-.45&&endT>=len-.45)takeSide();if(a<len&&endT>=len)end()}}
+ if(go&&demo&&demo.done&&(demo.done+=dt)>1.9)result();
  camera(dt);light(dt);world.update(sim,dt,time);if(draw)stage.view();ui.update(sim,stage,dt,go);snd.update(sim,go);if(draw)stage.render(dt,time,world.panel);dirty=false;
 }
 const frame=ms=>{requestAnimationFrame(frame);if(GG.manual||lost)return;const d=last?ms-last:16.7;last=ms;if(paused&&!dirty)return;        // nothing moves behind the pause card
